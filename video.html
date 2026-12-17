@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desenfocar video</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--tx:#eef0f4;--mut:#9aa1b0;--ac:#7c9cff;--bd:#2a2f3a}
+@media (prefers-color-scheme:light){:root{--bg:#f4f5f8;--card:#fff;--tx:#14161c;--mut:#5d6575;--ac:#3b5bdb;--bd:#d9dde6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px;display:flex;justify-content:center}
+main{width:100%;max-width:720px}
+h1{font-size:1.3rem;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px}
+.pick{display:block;text-align:center;padding:16px;border:2px dashed var(--bd);border-radius:12px;cursor:pointer;color:var(--mut)}
+.pick strong{color:var(--ac)}
+.pick input{display:none}
+#stage{display:none}
+#stage.on{display:block}
+#cv{display:block;width:100%;height:auto;border-radius:12px}
+#vid{position:absolute;width:2px;height:2px;opacity:0.01;pointer-events:none;left:0;top:0}
+.row{display:flex;align-items:center;gap:10px}
+.row label{font-weight:600;flex:1}
+.val{min-width:54px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ac);font-weight:700}
+input[type=range]{flex:1;min-width:0;accent-color:var(--ac);height:36px;margin:0}
+.btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:1.3rem;cursor:pointer;flex:none}
+.btn:active{transform:scale(.95)}
+.player{margin-top:10px}
+.time{color:var(--mut);font-size:.8rem;font-variant-numeric:tabular-nums;min-width:84px;text-align:right}
+.dl{width:100%;padding:15px;border:0;border-radius:14px;background:var(--ac);color:#fff;font-size:1.05rem;font-weight:700;cursor:pointer}
+.dl:disabled{opacity:.5;cursor:default}
+a.dl{display:none;text-align:center;text-decoration:none;margin-top:10px}
+a.dl.on{display:block}
+progress{width:100%;height:10px;margin-top:10px;display:none;accent-color:var(--ac)}
+progress.on{display:block}
+.hint{color:var(--mut);font-size:.85rem;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Desenfocar video</h1>
+
+<section class="card">
+  <label class="pick">
+    <input type="file" id="file" accept="video/*">
+    <span id="pickTxt"><strong>Elegir video</strong> de tu galería</span>
+  </label>
+</section>
+
+<section class="card" id="stage">
+  <canvas id="cv" width="16" height="9"></canvas>
+  <video id="vid" playsinline webkit-playsinline preload="auto"></video>
+  <div class="row player">
+    <button class="btn" id="pp" aria-label="Reproducir o pausar">▶</button>
+    <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Posición">
+    <span class="time" id="time">0:00 / 0:00</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <label for="blur">Desenfoque</label>
+    <span class="val" id="out">6</span>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn" id="minus" aria-label="Menos desenfoque">−</button>
+    <input type="range" id="blur" min="0" max="30" step="0.5" value="6">
+    <button class="btn" id="plus" aria-label="Más desenfoque">+</button>
+  </div>
+  <p class="hint">Se desenfoca todo el video, sin bordes oscuros. El tamaño, la proporción y el sonido se conservan.</p>
+</section>
+
+<section class="card">
+  <button class="dl" id="save" disabled>⬇ Descargar video desenfocado</button>
+  <progress id="prog" max="100" value="0"></progress>
+  <button class="dl" id="share" style="display:none;margin-top:10px">📲 Guardar en Fotos / Compartir</button>
+  <a class="dl" id="link">⬇ Descargar archivo</a>
+  <p class="hint" id="msg">Elige un video para empezar. Al descargar, el video se procesa a su duración real: mantén esta pestaña abierta.</p>
+</section>
+
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var file=$('file'),vid=$('vid'),cv=$('cv'),ctx=cv.getContext('2d'),stage=$('stage'),
+      blur=$('blur'),out=$('out'),seek=$('seek'),tm=$('time'),pp=$('pp'),
+      save=$('save'),prog=$('prog'),link=$('link'),shareBtn=$('share'),msg=$('msg'),pickTxt=$('pickTxt');
+  var url=null,name='video',raf=0,busy=false,dragging=false,dlUrl=null;
+  var HAS_FILTER=typeof ctx.filter==='string';
+  var off=document.createElement('canvas'),offCtx=off.getContext('2d');
+  var small=document.createElement('canvas'),smallCtx=small.getContext('2d',{willReadFrequently:true});
+  var REF=720; // el desenfoque se mide sobre un ancho de 720 px y se escala al tamaño real
+
+  function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2)}
+
+  /* Dibuja el fotograma desenfocado ocupando TODO el encuadre (sin bordes oscuros) */
+  function drawBlurred(c,W,H,b){
+    var vw=vid.videoWidth,vh=vid.videoHeight;
+    if(!vw)return;
+    c.clearRect(0,0,W,H);
+    if(b<=0.1){c.drawImage(vid,0,0,W,H);return}
+    if(HAS_FILTER){
+      var m=Math.ceil(b*3);
+      if(off.width!==W+2*m||off.height!==H+2*m){off.width=W+2*m;off.height=H+2*m}
+      var o=offCtx;
+      o.drawImage(vid,m,m,W,H);
+      // se extienden los bordes del propio video para que el desenfoque no deje huecos
+      o.drawImage(vid,0,0,1,vh,0,m,m,H);
+      o.drawImage(vid,vw-1,0,1,vh,W+m,m,m,H);
+      o.drawImage(vid,0,0,vw,1,m,0,W,m);
+      o.drawImage(vid,0,vh-1,vw,1,m,H+m,W,m);
+      o.drawImage(vid,0,0,1,1,0,0,m,m);
+      o.drawImage(vid,vw-1,0,1,1,W+m,0,m,m);
+      o.drawImage(vid,0,vh-1,1,1,0,H+m,m,m);
+      o.drawImage(vid,vw-1,vh-1,1,1,W+m,H+m,m,m);
+      c.filter='blur('+b+'px)';
+      c.drawImage(off,-m,-m);
+      c.filter='none';
+    }else{
+      // Safari / iPhone: desenfoque real (caja x3 ≈ gaussiano) en tamaño reducido y ampliación suave
+      var sw=Math.min(W,560),sh=Math.max(2,Math.round(sw*H/W));
+      var r=Math.round(b*sw/W);
+      if(small.width!==sw||small.height!==sh){small.width=sw;small.height=sh}
+      smallCtx.imageSmoothingEnabled=true;smallCtx.imageSmoothingQuality='high';
+      smallCtx.drawImage(vid,0,0,sw,sh);
+      if(r>=1){
+        var im=smallCtx.getImageData(0,0,sw,sh),a=im.data;
+        if(!tmp||tmp.length!==a.length)tmp=new Uint8ClampedArray(a.length);
+        for(var k=0;k<3;k++){boxH(a,tmp,sw,sh,r);boxV(tmp,a,sw,sh,r)}
+        smallCtx.putImageData(im,0,0);
+      }
+      c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+      c.drawImage(small,0,0,sw,sh,0,0,W,H);
+    }
+  }
+
+  /* Desenfoque de caja con bordes replicados (sin huecos ni cuadros) */
+  var tmp=null;
+  function boxH(s,d,w,h,r){
+    var inv=1/(2*r+1),w4=w*4;
+    for(var y=0;y<h;y++){
+      var row=y*w4;
+      for(var c=0;c<3;c++){
+        var acc=0,i;
+        for(i=-r;i<=r;i++)acc+=s[row+(i<0?0:i>=w?w-1:i)*4+c];
+        d[row+c]=acc*inv+0.5;
+        for(var x=1;x<w;x++){
+          var p=x+r,q=x-r-1;
+          acc+=s[row+(p>=w?w-1:p)*4+c]-s[row+(q<0?0:q)*4+c];
+          d[row+x*4+c]=acc*inv+0.5;
+        }
+        d[row+3]=255;
+      }
+      for(var x2=0;x2<w;x2++)d[row+x2*4+3]=255;
+    }
+  }
+  function boxV(s,d,w,h,r){
+    var inv=1/(2*r+1),w4=w*4;
+    for(var x=0;x<w;x++){
+      var col=x*4;
+      for(var c=0;c<3;c++){
+        var acc=0,i;
+        for(i=-r;i<=r;i++)acc+=s[(i<0?0:i>=h?h-1:i)*w4+col+c];
+        d[col+c]=acc*inv+0.5;
+        for(var y=1;y<h;y++){
+          var p=y+r,q=y-r-1;
+          acc+=s[(p>=h?h-1:p)*w4+col+c]-s[(q<0?0:q)*w4+col+c];
+          d[y*w4+col+c]=acc*inv+0.5;
+        }
+      }
+    }
+  }
+
+  function effBlur(W){return parseFloat(blur.value)*W/REF}
+  function draw(){drawBlurred(ctx,cv.width,cv.height,effBlur(cv.width))}
+
+  function loop(){
+    draw();updateUI();
+    if(!vid.paused&&!vid.ended&&!busy)raf=requestAnimationFrame(loop);
+  }
+  function updateUI(){
+    var d=vid.duration||0;
+    if(!dragging&&d)seek.value=Math.round(vid.currentTime/d*1000);
+    tm.textContent=fmt(vid.currentTime)+' / '+fmt(d);
+    pp.textContent=vid.paused?'▶':'⏸';
+  }
+
+  /* Control de desenfoque */
+  function applyBlur(){
+    out.textContent=parseFloat(blur.value);
+    try{localStorage.setItem('blurVal',blur.value)}catch(e){}
+    if(vid.videoWidth&&!busy)draw();
+  }
+  function step(d){blur.value=Math.min(+blur.max,Math.max(+blur.min,parseFloat(blur.value)+d));applyBlur()}
+  try{var s=localStorage.getItem('blurVal');if(s!==null&&!isNaN(+s))blur.value=s}catch(e){}
+  applyBlur();
+  blur.addEventListener('input',applyBlur);
+  $('minus').addEventListener('click',function(){step(-0.5)});
+  $('plus').addEventListener('click',function(){step(0.5)});
+
+  /* Carga del video */
+  file.addEventListener('change',function(){
+    var f=file.files&&file.files[0];if(!f||busy)return;
+    if(url)URL.revokeObjectURL(url);
+    url=URL.createObjectURL(f);
+    name=f.name.replace(/\.[^.]+$/,'')||'video';
+    vid.src=url;
+    link.classList.remove('on');
+    pickTxt.textContent='';
+    var st=document.createElement('strong');st.textContent='Cambiar video';
+    pickTxt.appendChild(st);pickTxt.appendChild(document.createTextNode(' · '+f.name));
+  });
+  vid.addEventListener('loadedmetadata',function(){
+    var pw=Math.min(vid.videoWidth,960);
+    cv.width=pw;cv.height=Math.round(pw*vid.videoHeight/vid.videoWidth);
+    stage.classList.add('on');save.disabled=false;
+    msg.textContent='Ajusta el desenfoque y pulsa Descargar. El video se procesa a su duración real: mantén esta pestaña abierta.';
+  });
+  vid.addEventListener('loadeddata',function(){draw();updateUI()});
+  vid.addEventListener('seeked',function(){if(!busy){draw();updateUI()}});
+  vid.addEventListener('play',function(){if(!busy){cancelAnimationFrame(raf);loop()}});
+  vid.addEventListener('pause',function(){if(!busy){draw();updateUI()}});
+  vid.addEventListener('ended',function(){if(!busy)updateUI()});
+
+  pp.addEventListener('click',function(){
+    if(busy)return;
+    if(vid.paused){var p=vid.play();if(p&&p.catch)p.catch(function(){})}else vid.pause();
+  });
+  seek.addEventListener('input',function(){
+    dragging=true;
+    if(vid.duration)vid.currentTime=seek.value/1000*vid.duration;
+  });
+  seek.addEventListener('change',function(){dragging=false});
+
+  /* Descarga: se regraba el video desenfocado con su audio */
+  var actx=null,spk=null,adest=null,lastFile=null;
+  var isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  function setupAudio(){
+    if(actx)return;
+    try{
+      var AC=window.AudioContext||window.webkitAudioContext;
+      actx=new AC();
+      var src=actx.createMediaElementSource(vid);
+      spk=actx.createGain();adest=actx.createMediaStreamDestination();
+      src.connect(spk);spk.connect(actx.destination);
+      src.connect(adest);
+    }catch(e){actx=null;adest=null;spk=null}
+  }
+  function pickMime(){
+    var l=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+    for(var i=0;i<l.length;i++){if(MediaRecorder.isTypeSupported(l[i]))return l[i]}
+    return '';
+  }
+
+  save.addEventListener('click',function(){
+    if(busy||!vid.videoWidth)return;
+    if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream){
+      msg.textContent='Este navegador no permite guardar el video. En iPhone hace falta iOS 15 o superior; prueba con Safari actualizado.';return;
+    }
+    busy=true;save.disabled=true;file.disabled=true;
+    link.classList.remove('on');shareBtn.style.display='none';lastFile=null;
+    prog.classList.add('on');prog.value=0;
+    var done=false,fr=0,rec=null,started=false,chunks=[];
+
+    function cleanup(){
+      done=true;cancelAnimationFrame(fr);
+      vid.onplaying=null;vid.onended=null;
+      if(spk)spk.gain.value=1;
+      prog.classList.remove('on');
+      busy=false;save.disabled=false;file.disabled=false;
+    }
+    function fail(e){
+      try{if(rec&&rec.state!=='inactive'){rec.onstop=null;rec.stop()}}catch(x){}
+      try{vid.pause()}catch(x){}
+      cleanup();
+      msg.textContent='No se pudo procesar el video'+(e&&e.message?' ('+e.message+')':'')+'. Prueba con un desenfoque menor o un video más corto.';
+    }
+
+    try{
+      vid.pause();
+      setupAudio();
+      if(actx&&actx.resume)actx.resume();
+      if(spk)spk.gain.value=0;
+
+      // Se limita el lado mayor a 1920 px para que el iPhone pueda procesarlo en tiempo real
+      var sc=Math.min(1,1920/Math.max(vid.videoWidth,vid.videoHeight));
+      var W=Math.round(vid.videoWidth*sc)&~1,H=Math.round(vid.videoHeight*sc)&~1;
+      var c=document.createElement('canvas');c.width=W;c.height=H;
+      var x=c.getContext('2d');
+      var stream=c.captureStream(30);
+      if(adest)adest.stream.getAudioTracks().forEach(function(t){stream.addTrack(t)});
+
+      var mime=pickMime(),opts={videoBitsPerSecond:Math.min(20e6,Math.max(2e6,W*H*4))};
+      if(mime)opts.mimeType=mime;
+      try{rec=new MediaRecorder(stream,opts)}catch(e){rec=new MediaRecorder(stream)}
+      rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+      rec.onerror=function(e){fail(e.error||e)};
+      rec.onstop=function(){
+        var full=rec.mimeType||mime||'video/mp4';
+        var base=full.split(';')[0];
+        var ext=base.indexOf('mp4')>-1?'mp4':'webm';
+        var blob=new Blob(chunks,{type:base});
+        cleanup();
+        if(!blob.size){msg.textContent='El video salió vacío. Inténtalo de nuevo.';return}
+        if(dlUrl)URL.revokeObjectURL(dlUrl);
+        dlUrl=URL.createObjectURL(blob);
+        var fname=name+'-desenfocado.'+ext;
+        link.href=dlUrl;link.download=fname;link.classList.add('on');
+        try{lastFile=new File([blob],fname,{type:base})}catch(e){lastFile=null}
+        var canShare=lastFile&&navigator.canShare&&navigator.share&&navigator.canShare({files:[lastFile]});
+        if(canShare)shareBtn.style.display='block';
+        msg.textContent=canShare
+          ?'Listo. Pulsa «Guardar en Fotos / Compartir» y elige «Guardar video».'
+          :'Listo. Pulsa «Descargar archivo» si no empezó sola.';
+        try{vid.currentTime=0}catch(e){}
+        if(!isIOS&&!canShare)link.click();
+      };
+
+      function frame(){
+        if(done)return;
+        drawBlurred(x,W,H,effBlur(W));
+        var d=vid.duration||1;
+        prog.value=Math.min(100,vid.currentTime/d*100);
+        msg.textContent='Procesando… '+Math.round(prog.value)+'%  (no cambies de app ni apagues la pantalla)';
+        fr=requestAnimationFrame(frame);
+      }
+
+      // La grabación empieza cuando el video ya está reproduciéndose desde el principio
+      vid.onplaying=function(){
+        if(started)return;started=true;vid.onplaying=null;
+        drawBlurred(x,W,H,effBlur(W));
+        rec.start(500);
+        frame();
+      };
+      vid.onended=function(){
+        vid.onended=null;
+        drawBlurred(x,W,H,effBlur(W));
+        setTimeout(function(){done=true;cancelAnimationFrame(fr);if(rec.state!=='inactive')rec.stop()},400);
+      };
+      if(vid.currentTime>0)vid.currentTime=0;
+      var p=vid.play(); // dentro del toque del usuario, requisito de iPhone
+      if(p&&p.catch)p.catch(fail);
+    }catch(e){fail(e)}
+  });
+
+  shareBtn.addEventListener('click',function(){
+    if(!lastFile)return;
+    navigator.share({files:[lastFile]}).catch(function(e){
+      if(e&&e.name!=='AbortError')msg.textContent='No se pudo abrir el menú de compartir. Usa «Descargar archivo».';
+    });
+  });
+})();
+</script>
+</main>
+</body>
+</html>
