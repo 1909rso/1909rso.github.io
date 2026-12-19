@@ -19,6 +19,14 @@ h2{font-size:1rem;margin:0 0 10px}
 #stage{display:none}
 #stage.on{display:block}
 #cv{display:block;width:100%;height:auto;border-radius:12px}
+#cv.p45{width:auto;max-width:100%;max-height:78vh;margin:0 auto;touch-action:none;cursor:grab}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.seg button{padding:11px 6px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:.95rem;font-weight:700;cursor:pointer}
+.seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.sl{margin-top:10px}
+.sl .row label{font-weight:500;font-size:.9rem}
+.mini{padding:10px 14px;border-radius:12px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-weight:600;cursor:pointer;margin-top:10px}
+[hidden]{display:none!important}
 #vid{position:absolute;width:2px;height:2px;opacity:0.01;pointer-events:none;left:0;top:0}
 .row{display:flex;align-items:center;gap:10px}
 .row label{font-weight:600;flex:1}
@@ -67,6 +75,26 @@ progress.on{display:block}
 </section>
 
 <section class="card">
+  <h2>Modo</h2>
+  <div class="seg" id="modeSeg"><button type="button" data-m="normal" class="on">Normal</button><button type="button" data-m="45">4:5 con fondo</button></div>
+  <p class="hint" id="modeInfo">Normal: desenfoca todo el video y/o cambia los fps.</p>
+</section>
+
+<section class="card" id="card45" hidden>
+  <h2>Lienzo 4:5 (3240 × 4050)</h2>
+  <div class="seg" id="selSeg"><button type="button" data-l="fg" class="on">Primer plano</button><button type="button" data-l="bg">Fondo</button></div>
+  <p class="hint">Arrastra sobre la vista previa para mover y pellizca (o rueda del ratón) para cambiar el tamaño de la capa elegida.</p>
+  <div class="sl"><div class="row"><label for="lsize">Tamaño</label><span class="val" id="lsizeV">100%</span></div><input type="range" id="lsize" min="0.2" max="4" step="0.01" value="1"></div>
+  <div class="sl"><div class="row"><label for="lx">Horizontal</label><span class="val" id="lxV">0</span></div><input type="range" id="lx" min="-1" max="1" step="0.005" value="0"></div>
+  <div class="sl"><div class="row"><label for="ly">Vertical</label><span class="val" id="lyV">0</span></div><input type="range" id="ly" min="-1" max="1" step="0.005" value="0"></div>
+  <button type="button" class="mini" id="lreset">Restablecer esta capa</button>
+  <hr style="border:0;border-top:1px solid var(--bd);margin:14px 0">
+  <div class="sl"><div class="row"><label for="bgBlur">Desenfoque del fondo</label><span class="val" id="bgBlurV">12</span></div><input type="range" id="bgBlur" min="0" max="30" step="0.5" value="12"></div>
+  <div class="sl"><div class="row"><label for="dark">Oscuridad del fondo</label><span class="val" id="darkV">40%</span></div><input type="range" id="dark" min="0" max="90" step="1" value="40"></div>
+  <div class="sl"><div class="row"><label for="fgBlur">Desenfoque del primer plano</label><span class="val" id="fgBlurV">0</span></div><input type="range" id="fgBlur" min="0" max="30" step="0.5" value="0"></div>
+</section>
+
+<section class="card" id="cardBlur">
   <h2>Desenfoque</h2>
   <div class="row">
     <label for="blur">Intensidad (0 = sin desenfoque)</label>
@@ -83,6 +111,7 @@ progress.on{display:block}
   <h2>FPS de salida</h2>
   <div class="chips" id="chips"></div>
   <label class="chk off" id="smoothBox"><input type="checkbox" id="smooth" checked disabled><span>Suavizado de movimiento<br><small style="color:var(--mut)">Mezcla fotogramas del original para que se vea más fluido a pocos fps.</small></span></label>
+  <label class="chk"><input type="checkbox" id="pvFps" checked><span>Previsualizar los fps en tiempo real<br><small style="color:var(--mut)">La vista previa se reproduce con los fps y el suavizado elegidos, tal como saldrá el video.</small></span></label>
   <p class="hint" id="modeHint"></p>
 </section>
 
@@ -103,6 +132,9 @@ progress.on{display:block}
       smooth=$('smooth'),smoothBox=$('smoothBox'),modeHint=$('modeHint');
   var url=null,name='video',curFile=null,raf=0,busy=false,dragging=false,dlUrl=null,forceRT=false;
   var fps=0; // 0 = fps originales
+  var mode='normal',sel='fg';
+  var DW=3240,DH=4050;
+  var L={fg:{s:1,x:0,y:0},bg:{s:1,x:0,y:0}};
   var FPS_OPTS=[0,15,10,5,4,3,2];
   var HAS_FILTER=typeof ctx.filter==='string';
   var off=document.createElement('canvas'),offCtx=off.getContext('2d');
@@ -187,10 +219,144 @@ progress.on{display:block}
   }
 
   function effBlur(W){return parseFloat(blur.value)*W/REF}
-  function draw(){drawBlurred(ctx,cv.width,cv.height,effBlur(cv.width),vid,vid.videoWidth,vid.videoHeight)}
+  function draw(src,sw,sh){
+    if(!src){src=vid;sw=vid.videoWidth;sh=vid.videoHeight}
+    if(mode==='45')compose45(ctx,cv.width,cv.height,src,sw,sh,read45());
+    else drawBlurred(ctx,cv.width,cv.height,effBlur(cv.width),src,sw,sh);
+  }
+  function redraw(){if(vid.videoWidth&&!busy)draw()}
 
+  /* ---------- Modo 4:5: fondo desenfocado + video centrado ---------- */
+  var bgRaw=document.createElement('canvas'),bgRawC=bgRaw.getContext('2d',{alpha:false});
+  var bgBl=document.createElement('canvas'),bgBlC=bgBl.getContext('2d',{alpha:false});
+  var fgS=document.createElement('canvas'),fgSC=fgS.getContext('2d');
+  function read45(){
+    return {bgBlur:+$('bgBlur').value,dark:+$('dark').value/100,fgBlur:+$('fgBlur').value,
+      fgScale:L.fg.s,fgX:L.fg.x*DW,fgY:L.fg.y*DH,bgScale:L.bg.s,bgX:L.bg.x*DW,bgY:L.bg.y*DH};
+  }
+  // c: contexto del lienzo de salida (CW x CH, proporción 4:5). Posiciones en unidades de 3240x4050.
+  function compose45(c,CW,CH,src,sw,sh,p){
+    if(!sw)return;
+    var S=CW/DW;
+    // fondo: se compone y desenfoca en pequeño (el desenfoque lo permite) y se amplía
+    var bw=p.bgBlur>=4?540:Math.min(CW,1080),bh=Math.round(bw*5/4);
+    if(bgRaw.width!==bw||bgRaw.height!==bh){bgRaw.width=bw;bgRaw.height=bh;bgBl.width=bw;bgBl.height=bh}
+    var q=bw/DW;
+    bgRawC.fillStyle='#000';bgRawC.fillRect(0,0,bw,bh);
+    var k=Math.max(DW/sw,DH/sh)*p.bgScale,dw=sw*k,dh=sh*k;
+    bgRawC.drawImage(src,((DW-dw)/2+p.bgX)*q,((DH-dh)/2+p.bgY)*q,dw*q,dh*q);
+    drawBlurred(bgBlC,bw,bh,p.bgBlur*bw/REF,bgRaw,bw,bh);
+    if(p.dark>0){bgBlC.fillStyle='rgba(0,0,0,'+p.dark+')';bgBlC.fillRect(0,0,bw,bh)}
+    c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+    c.drawImage(bgBl,0,0,CW,CH);
+    // primer plano: ajustado al ancho del lienzo
+    var fk=(DW/sw)*p.fgScale,fw=sw*fk,fh=sh*fk,fx=(DW-fw)/2+p.fgX,fy=(DH-fh)/2+p.fgY;
+    if(p.fgBlur>0.1){
+      var fsw=Math.max(2,Math.min(540,Math.round(fw*S))),fsh=Math.max(2,Math.round(fsw*fh/fw));
+      if(fgS.width!==fsw||fgS.height!==fsh){fgS.width=fsw;fgS.height=fsh}
+      drawBlurred(fgSC,fsw,fsh,p.fgBlur*fsw/REF,src,sw,sh);
+      c.drawImage(fgS,fx*S,fy*S,fw*S,fh*S);
+    }else c.drawImage(src,fx*S,fy*S,fw*S,fh*S);
+  }
+  function makeRenderer(x,W,H){
+    if(mode==='45'){var p=read45();return function(src,sw,sh){compose45(x,W,H,src,sw,sh,p)}}
+    var eb=effBlur(W);
+    return function(src,sw,sh){drawBlurred(x,W,H,eb,src,sw,sh)};
+  }
+  function sizeCanvas(){
+    if(mode==='45'){cv.width=540;cv.height=675;cv.classList.add('p45')}
+    else{
+      cv.classList.remove('p45');
+      if(vid.videoWidth){var pw=Math.min(vid.videoWidth,960);cv.width=pw;cv.height=Math.round(pw*vid.videoHeight/vid.videoWidth)}
+    }
+    redraw();
+  }
+  function setMode(m){
+    mode=m;
+    var bs=$('modeSeg').children;for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-m')===m);
+    $('card45').hidden=m!=='45';$('cardBlur').hidden=m==='45';
+    $('modeInfo').textContent=m==='45'
+      ?'4:5: tu video va centrado sobre el mismo video desenfocado y oscurecido, en un lienzo de 3240 × 4050.'
+      :'Normal: desenfoca todo el video y/o cambia los fps.';
+    try{localStorage.setItem('modeVal',m)}catch(e){}
+    sizeCanvas();updateHint();syncLayer();
+  }
+  $('modeSeg').addEventListener('click',function(e){var m=e.target.getAttribute&&e.target.getAttribute('data-m');if(m&&!busy)setMode(m)});
+  $('selSeg').addEventListener('click',function(e){
+    var l=e.target.getAttribute&&e.target.getAttribute('data-l');if(!l)return;
+    sel=l;var bs=$('selSeg').children;for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-l')===l);
+    syncLayer();
+  });
+  function clamp(v,a,b){return Math.min(b,Math.max(a,v))}
+  function limits(){return sel==='fg'?[0.2,4]:[0.5,4]}
+  function syncLayer(){
+    var l=L[sel],lm=limits();
+    var si=$('lsize');si.min=lm[0];si.max=lm[1];si.value=l.s;$('lx').value=l.x;$('ly').value=l.y;
+    $('lsizeV').textContent=Math.round(l.s*100)+'%';
+    $('lxV').textContent=Math.round(l.x*100);$('lyV').textContent=Math.round(l.y*100);
+  }
+  function layerInput(){
+    var l=L[sel],lm=limits();
+    l.s=clamp(parseFloat($('lsize').value),lm[0],lm[1]);l.x=parseFloat($('lx').value);l.y=parseFloat($('ly').value);
+    syncLayer();redraw();
+  }
+  ['lsize','lx','ly'].forEach(function(id){$(id).addEventListener('input',layerInput)});
+  $('lreset').addEventListener('click',function(){L[sel]={s:1,x:0,y:0};syncLayer();redraw()});
+  function bindVal(id,fmtf,key){
+    var el=$(id);
+    el.addEventListener('input',function(){$(id+'V').textContent=fmtf(el.value);try{localStorage.setItem(key,el.value)}catch(e){}redraw()});
+    try{var v=localStorage.getItem(key);if(v!==null&&!isNaN(+v))el.value=v}catch(e){}
+    $(id+'V').textContent=fmtf(el.value);
+  }
+  bindVal('bgBlur',function(v){return +v},'bgBlurVal');
+  bindVal('dark',function(v){return v+'%'},'darkVal');
+  bindVal('fgBlur',function(v){return +v},'fgBlurVal');
+  // mover y ampliar directamente sobre la vista previa
+  var ptrs={};
+  cv.addEventListener('pointerdown',function(e){
+    if(mode!=='45'||busy)return;
+    try{cv.setPointerCapture(e.pointerId)}catch(x){}
+    ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
+  });
+  cv.addEventListener('pointermove',function(e){
+    var p=ptrs[e.pointerId];if(!p)return;
+    var ids=Object.keys(ptrs),l=L[sel],lm=limits();
+    if(ids.length===1){
+      l.x=clamp(l.x+(e.clientX-p.x)/cv.clientWidth,-1.5,1.5);
+      l.y=clamp(l.y+(e.clientY-p.y)/cv.clientHeight,-1.5,1.5);
+    }else if(ids.length===2){
+      var o=ptrs[ids[0]==e.pointerId?ids[1]:ids[0]];
+      var d0=Math.hypot(p.x-o.x,p.y-o.y),d1=Math.hypot(e.clientX-o.x,e.clientY-o.y);
+      if(d0>0)l.s=clamp(l.s*d1/d0,lm[0],lm[1]);
+    }
+    p.x=e.clientX;p.y=e.clientY;
+    syncLayer();redraw();e.preventDefault();
+  });
+  function endPtr(e){delete ptrs[e.pointerId]}
+  cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+  cv.addEventListener('wheel',function(e){
+    if(mode!=='45'||busy)return;e.preventDefault();
+    var l=L[sel],lm=limits();l.s=clamp(l.s*Math.exp(-e.deltaY*0.001),lm[0],lm[1]);syncLayer();redraw();
+  },{passive:false});
+
+  /* Previsualización de los fps en tiempo real: mantiene cada fotograma 1/fps s y, con suavizado, mezcla los intermedios */
+  var pvAcc=document.createElement('canvas'),pvX=pvAcc.getContext('2d',{alpha:false}),pvN=0,pvLast=-1;
+  function pvReset(){pvN=0;pvLast=-1}
+  function drawPreviewFps(){
+    var t=vid.currentTime,vw=vid.videoWidth,vh=vid.videoHeight;
+    if(smooth.checked){
+      var aw=Math.min(vw,960),ah=Math.round(aw*vh/vw);
+      if(pvAcc.width!==aw||pvAcc.height!==ah){pvAcc.width=aw;pvAcc.height=ah;pvN=0}
+      pvN++;pvX.globalAlpha=1/pvN;pvX.drawImage(vid,0,0,aw,ah);pvX.globalAlpha=1;
+    }
+    if(pvLast<0||t<pvLast||t-pvLast>=1/fps-0.004){
+      if(smooth.checked&&pvN)draw(pvAcc,pvAcc.width,pvAcc.height);else draw();
+      pvLast=t;pvN=0;
+    }
+  }
   function loop(){
-    draw();updateUI();
+    if(fps>0&&$('pvFps').checked)drawPreviewFps();else draw();
+    updateUI();
     if(!vid.paused&&!vid.ended&&!busy)raf=requestAnimationFrame(loop);
   }
   function updateUI(){
@@ -220,16 +386,17 @@ progress.on{display:block}
     b._n=n;chips.appendChild(b);
   });
   function setFps(n){
-    fps=n;
+    fps=n;pvReset();
     for(var i=0;i<chips.children.length;i++)chips.children[i].classList.toggle('on',chips.children[i]._n===n);
     smooth.disabled=!n;smoothBox.classList.toggle('off',!n);
     try{localStorage.setItem('fpsVal',n)}catch(e){}
     updateHint();
   }
-  smooth.addEventListener('change',function(){try{localStorage.setItem('smoothVal',smooth.checked?1:0)}catch(e){}});
+  smooth.addEventListener('change',function(){pvReset();try{localStorage.setItem('smoothVal',smooth.checked?1:0)}catch(e){}});
   function updateHint(){
     var b=parseFloat(blur.value);
-    if(fps)modeHint.textContent='Modo rápido: se procesa más deprisa que la duración del video'+(b>0?' (con desenfoque y '+fps+' fps).':' ('+fps+' fps).')+' El sonido se conserva.';
+    if(mode==='45')modeHint.textContent=fps?'Modo rápido: los fps se aplican al lienzo completo (fondo y primer plano sincronizados). El sonido se conserva.':'Fps originales: el video se procesa en tiempo real (dura lo mismo que el video). Elige unos fps para ir más rápido.';
+    else if(fps)modeHint.textContent='Modo rápido: se procesa más deprisa que la duración del video'+(b>0?' (con desenfoque y '+fps+' fps).':' ('+fps+' fps).')+' El sonido se conserva.';
     else if(b>0)modeHint.textContent='Fps originales: el video se procesa en tiempo real (dura lo mismo que el video). Elige unos fps para ir más rápido.';
     else modeHint.textContent='Con desenfoque 0 y fps originales no hay nada que cambiar.';
   }
@@ -253,14 +420,13 @@ progress.on{display:block}
     pickTxt.appendChild(st);pickTxt.appendChild(document.createTextNode(' · '+f.name));
   });
   vid.addEventListener('loadedmetadata',function(){
-    var pw=Math.min(vid.videoWidth,960);
-    cv.width=pw;cv.height=Math.round(pw*vid.videoHeight/vid.videoWidth);
     stage.classList.add('on');save.disabled=false;
+    sizeCanvas();
     msg.textContent='Ajusta el desenfoque y/o los fps y pulsa Descargar.';
   });
   vid.addEventListener('loadeddata',function(){draw();updateUI()});
   vid.addEventListener('seeked',function(){if(!busy){draw();updateUI()}});
-  vid.addEventListener('play',function(){if(!busy){cancelAnimationFrame(raf);loop()}});
+  vid.addEventListener('play',function(){if(!busy){pvReset();cancelAnimationFrame(raf);loop()}});
   vid.addEventListener('pause',function(){if(!busy){draw();updateUI()}});
   vid.addEventListener('ended',function(){if(!busy)updateUI()});
   pp.addEventListener('click',function(){
@@ -268,6 +434,7 @@ progress.on{display:block}
     if(vid.paused){var p=vid.play();if(p&&p.catch)p.catch(function(){})}else vid.pause();
   });
   seek.addEventListener('input',function(){
+    pvReset();
     dragging=true;
     if(vid.duration)vid.currentTime=seek.value/1000*vid.duration;
   });
@@ -369,23 +536,37 @@ progress.on{display:block}
       if(p&&p.then)p.then(res,rej);
     }).then(function(b){try{ac.close()}catch(e){}return b},function(e){try{ac.close()}catch(x){}throw e});
   }
+  // elige el nivel H.264 más bajo que admita el tamaño y los fps
+  async function pickCodec(w,h,bitrate){
+    var lv=[['avc1.64002A',8704,522240],['avc1.640032',22080,589824],['avc1.640033',36864,983040],['avc1.640034',36864,2073600],['avc1.64003C',139264,4177920]];
+    var mbs=Math.ceil(w/16)*Math.ceil(h/16);
+    for(var i=0;i<lv.length;i++){
+      if(mbs>lv[i][1]||mbs*fps>lv[i][2])continue;
+      try{var sp=await VideoEncoder.isConfigSupported({codec:lv[i][0],width:w,height:h,bitrate:bitrate,framerate:fps});if(sp&&sp.supported)return lv[i][0]}catch(e){}
+    }
+    try{var sp2=await VideoEncoder.isConfigSupported({codec:'avc1.4D002A',width:w,height:h,bitrate:bitrate,framerate:fps});if(sp2&&sp2.supported&&mbs<=8704)return 'avc1.4D002A'}catch(e){}
+    return null;
+  }
   function exportFast(){
     return (async function(){
       if(!window.VideoEncoder||!window.VideoFrame)throw new Error('sin WebCodecs');
       var dur=vid.duration;
       if(!isFinite(dur)||dur<=0)throw new Error('duración desconocida');
       if(dur>600||curFile.size>400e6)throw new Error('video demasiado grande para el modo rápido');
-      var b=parseFloat(blur.value),vw=vid.videoWidth,vh=vid.videoHeight;
-      var sc=Math.min(1,1920/Math.max(vw,vh));
-      var W=Math.round(vw*sc)&~1,H=Math.round(vh*sc)&~1;
+      var is45=mode==='45',vw=vid.videoWidth,vh=vid.videoHeight;
+      var cands;
+      if(is45)cands=[[3240,4050],[2160,2700],[1080,1350]]; // si el navegador no admite el tamaño completo, baja al siguiente
+      else{var sc=Math.min(1,1920/Math.max(vw,vh));cands=[[Math.round(vw*sc)&~1,Math.round(vh*sc)&~1]]}
       var N=Math.max(1,Math.round(dur*fps));
-      var vbit=Math.round(Math.min(16e6,Math.max(2.5e6,W*H*Math.min(fps,30)*0.3)));
-      // codec de vídeo
-      var codecs=['avc1.640032','avc1.64002A','avc1.4D002A','avc1.42002A'],codec=null;
-      for(var i=0;i<codecs.length&&!codec;i++){
-        try{var sp=await VideoEncoder.isConfigSupported({codec:codecs[i],width:W,height:H,bitrate:vbit,framerate:fps});if(sp&&sp.supported)codec=codecs[i]}catch(e){}
+      var W=0,H=0,vbit=0,codec=null;
+      for(var ci0=0;ci0<cands.length&&!codec;ci0++){
+        var cw=cands[ci0][0],chh=cands[ci0][1];
+        var vb=Math.round(Math.min(is45?25e6:16e6,Math.max(2.5e6,cw*chh*Math.min(fps,30)*0.3)));
+        var cd=await pickCodec(cw,chh,vb);
+        if(cd){W=cw;H=chh;vbit=vb;codec=cd}
       }
-      if(!codec)throw new Error('sin codificador H.264');
+      if(!codec)throw new Error('sin codificador H.264 para este tamaño');
+      if(vbit/8*dur>700e6)throw new Error('el resultado sería demasiado grande para el modo rápido');
       // audio
       setProg(0,'Preparando audio…');
       var aud=null;
@@ -411,10 +592,13 @@ progress.on{display:block}
       venc.configure({codec:codec,width:W,height:H,bitrate:vbit,framerate:fps,latencyMode:'realtime',hardwareAcceleration:'no-preference'});
       var c=document.createElement('canvas');c.width=W;c.height=H;
       var x=c.getContext('2d',{alpha:false});
-      var acc=document.createElement('canvas');acc.width=W;acc.height=H;
+      var render=makeRenderer(x,W,H);
+      var AW=W,AH=H;
+      if(is45){var ac2=Math.min(1,3840/Math.max(vw,vh));AW=Math.round(vw*ac2);AH=Math.round(vh*ac2)}
+      var acc=document.createElement('canvas');acc.width=AW;acc.height=AH;
       var aX=acc.getContext('2d',{alpha:false});
       var per=smooth.checked?Math.max(1,Math.round(30/fps)):1,S=Math.min(per,4);
-      var eb=effBlur(W),keyEvery=Math.max(1,Math.round(fps*2));
+      var keyEvery=Math.max(1,Math.round(fps*2));
       var maxT=Math.max(0,dur-0.04);
       var t0=Date.now();
       for(var f=0;f<N;f++){
@@ -423,13 +607,13 @@ progress.on{display:block}
           for(var k=0;k<S;k++){
             var tk=Math.min(maxT,Math.max(0,(f+((k+0.5)/S-0.5))/fps));
             await seekTo(tk);
-            aX.globalAlpha=1/(k+1);aX.drawImage(vid,0,0,W,H);
+            aX.globalAlpha=1/(k+1);aX.drawImage(vid,0,0,AW,AH);
           }
           aX.globalAlpha=1;
-          drawBlurred(x,W,H,eb,acc,W,H);
+          render(acc,AW,AH);
         }else{
           await seekTo(Math.min(maxT,f/fps));
-          drawBlurred(x,W,H,eb,vid,vw,vh);
+          render(vid,vw,vh);
         }
         var vf=new VideoFrame(c,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});
         venc.encode(vf,{keyFrame:f%keyEvery===0});vf.close();
@@ -459,7 +643,7 @@ progress.on{display:block}
       setProg(98,'Guardando…');
       var blob=mp4Mux({W:W,H:H,fps:fps,vDesc:vDesc,vSamples:vSamples,
         audio:aenc&&aSamples.length?{sr:asr,ch:ach,asc:asc,samples:aSamples}:null});
-      return {blob:blob,ext:'mp4',mime:'video/mp4',noAudio:false,secs:(Date.now()-t0)/1000};
+      return {blob:blob,ext:'mp4',mime:'video/mp4',noAudio:false,W:W,H:H,secs:(Date.now()-t0)/1000};
     })();
   }
 
@@ -481,8 +665,9 @@ progress.on{display:block}
         if(spk)spk.gain.value=0;
 
         var vw=vid.videoWidth,vh=vid.videoHeight;
-        var sc=Math.min(1,1920/Math.max(vw,vh));
-        var W=Math.round(vw*sc)&~1,H=Math.round(vh*sc)&~1;
+        var is45=mode==='45',W,H;
+        if(is45){W=isIOS?2160:3240;H=W*5/4}
+        else{var sc=Math.min(1,1920/Math.max(vw,vh));W=Math.round(vw*sc)&~1;H=Math.round(vh*sc)&~1}
         var c=document.createElement('canvas');c.width=W;c.height=H;
         var x=c.getContext('2d');
         var of=fps||30;
@@ -499,27 +684,29 @@ progress.on{display:block}
           stopAll();
           var blob=new Blob(chunks,{type:base});
           if(!blob.size)return reject(new Error('El video salió vacío'));
-          resolve({blob:blob,ext:base.indexOf('mp4')>-1?'mp4':'webm',mime:base,noAudio:!adest});
+          resolve({blob:blob,ext:base.indexOf('mp4')>-1?'mp4':'webm',mime:base,noAudio:!adest,W:W,H:H});
         };
 
-        var eb=effBlur(W);
+        var render=makeRenderer(x,W,H);
+        var AW=W,AH=H;
+        if(is45){var ac2=Math.min(1,1920/Math.max(vw,vh));AW=Math.round(vw*ac2);AH=Math.round(vh*ac2)}
         var per=fps&&smooth.checked?Math.max(1,Math.round(30/fps)):1;
         var acc=null,aX=null;
-        if(per>1){acc=document.createElement('canvas');acc.width=W;acc.height=H;aX=acc.getContext('2d',{alpha:false})}
-        function sample(){n++;aX.globalAlpha=1/n;aX.drawImage(vid,0,0,W,H);aX.globalAlpha=1}
+        if(per>1){acc=document.createElement('canvas');acc.width=AW;acc.height=AH;aX=acc.getContext('2d',{alpha:false})}
+        function sample(){n++;aX.globalAlpha=1/n;aX.drawImage(vid,0,0,AW,AH);aX.globalAlpha=1}
         function flush(){
-          if(n){drawBlurred(x,W,H,eb,acc,W,H);n=0}
-          else drawBlurred(x,W,H,eb,vid,vw,vh);
+          if(n){render(acc,AW,AH);n=0}
+          else render(vid,vw,vh);
         }
         function frame(){
           if(done)return;
-          drawBlurred(x,W,H,eb,vid,vw,vh);
+          render(vid,vw,vh);
           setProg(Math.min(100,vid.currentTime/(vid.duration||1)*100),'Procesando…');
           fr=requestAnimationFrame(frame);
         }
         vid.onplaying=function(){
           if(started)return;started=true;vid.onplaying=null;
-          drawBlurred(x,W,H,eb,vid,vw,vh);
+          render(vid,vw,vh);
           rec.start(500);
           if(fps){
             timer=setInterval(function(){
@@ -530,7 +717,7 @@ progress.on{display:block}
         };
         vid.onended=function(){
           vid.onended=null;
-          if(fps){if(n)flush()}else drawBlurred(x,W,H,eb,vid,vw,vh);
+          if(fps){if(n)flush()}else render(vid,vw,vh);
           setTimeout(function(){stopAllTimers();if(rec.state!=='inactive')rec.stop()},400);
         };
         function stopAllTimers(){done=true;cancelAnimationFrame(fr);clearInterval(timer)}
@@ -548,14 +735,15 @@ progress.on{display:block}
     if(dlUrl)URL.revokeObjectURL(dlUrl);
     dlUrl=URL.createObjectURL(res.blob);
     var b=parseFloat(blur.value);
-    var fname=name+(b>0?'-desenfocado':'')+(fps?'-'+fps+'fps':'')+'.'+res.ext;
+    var fname=name+(mode==='45'?'-4x5':(b>0?'-desenfocado':''))+(fps?'-'+fps+'fps':'')+'.'+res.ext;
     link.href=dlUrl;link.download=fname;link.classList.add('on');
     try{lastFile=new File([res.blob],fname,{type:res.mime})}catch(e){lastFile=null}
     var canShare=lastFile&&navigator.canShare&&navigator.share&&navigator.canShare({files:[lastFile]});
     if(canShare)shareBtn.style.display='block';
     msg.textContent=(canShare
       ?'Listo. Pulsa «Guardar en Fotos / Compartir» y elige «Guardar video».'
-      :'Listo. Pulsa «Descargar archivo» si no empezó sola.')+(res.noAudio?' (Sin audio en este modo.)':'');
+      :'Listo. Pulsa «Descargar archivo» si no empezó sola.')+(res.noAudio?' (Sin audio en este modo.)':'')
+      +(mode==='45'?' Tamaño: '+res.W+' × '+res.H+(res.W<3240?' (tu navegador no admite 3240 × 4050, se redujo con la misma proporción 4:5).':'.'):'');
     try{vid.currentTime=0}catch(e){}
     draw();updateUI();
     if(!isIOS&&!canShare)link.click();
@@ -569,7 +757,7 @@ progress.on{display:block}
 
   save.addEventListener('click',function(){
     if(busy||!vid.videoWidth)return;
-    if(parseFloat(blur.value)<=0&&!fps){msg.textContent='Sube el desenfoque o elige unos fps: ahora mismo no hay nada que cambiar.';return}
+    if(mode==='normal'&&parseFloat(blur.value)<=0&&!fps){msg.textContent='Sube el desenfoque o elige unos fps: ahora mismo no hay nada que cambiar.';return}
     busy=true;save.disabled=true;file.disabled=true;
     link.classList.remove('on');shareBtn.style.display='none';lastFile=null;
     prog.classList.add('on');prog.value=0;
