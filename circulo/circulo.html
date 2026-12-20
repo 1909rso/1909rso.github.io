@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>1909 RSO — Editor (fondo, círculos, historias y logo)</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #0b0d12; color: #eef2f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  #app { display: flex; flex-direction: column; min-height: 100vh; }
+  #topbar { background: linear-gradient(180deg,#141821,#0f1218); border-bottom: 1px solid #232a36; padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; position: sticky; top: 0; z-index: 10; }
+  .brand { display: flex; flex-direction: column; margin-right: 8px; }
+  .brand b { font-size: 14px; letter-spacing: .04em; color: #fefefe; }
+  .brand span { font-size: 11px; color: #7c8698; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+  .field label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: #8a93a6; }
+  .btn { background: #232b3a; border: 1px solid #313b4e; color: #eef2f6; padding: 9px 14px; border-radius: 7px; font-size: 12.5px; cursor: pointer; font-weight: 600; letter-spacing: .02em; transition: background .15s ease; white-space: nowrap; }
+  .btn:hover { background: #2c3648; }
+  .btn.primary { background: #3457d5; border-color: #4a6bea; }
+  .btn.primary:hover { background: #3d63ec; }
+  .btn.toggle-on { background: #1e7a4d; border-color: #269a61; }
+  .btn.subtle { background: #1a2029; border-color: #2a3140; font-weight: 500; }
+  .filebtn { position: relative; overflow: hidden; }
+  .filebtn input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  #stage-wrap { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 26px 16px 60px; overflow: auto; }
+  #stage { position: relative; box-shadow: 0 20px 60px rgba(0,0,0,.55); border: 1px solid #232a36; background: #000; width: min(640px, 92vw); }
+  #stage canvas { display: block; width: 100%; height: auto; touch-action: manipulation; }
+  .divider { width: 1px; align-self: stretch; background: #232a36; margin: 0 2px; }
+  #hint { font-size: 11px; color: #5b6579; margin-top: 6px; padding: 0 4px; max-width: 640px; }
+
+  @media (max-width: 640px) {
+    #topbar { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; position: static; }
+    #downloadBtn { position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 50; box-shadow: 0 6px 24px rgba(0,0,0,.55); }
+    .brand { margin-right: 0; }
+    .divider { display: none; }
+    .field { min-width: 0 !important; width: 100%; }
+    .btn { width: 100%; text-align: center; }
+    .filebtn { width: 100%; }
+    #stage-wrap { padding: 16px 10px 100px; }
+    #stage { width: 100%; }
+  }
+
+  /* ---- Quitar fondo ---- */
+  #cutModal{position:fixed;inset:0;z-index:1000;background:rgba(5,7,10,.88);display:none;overflow:auto;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+  #cutModal.open{display:block}
+  .cut-card{max-width:760px;margin:0 auto;background:#141821;border:1px solid #2a3140;border-radius:14px;padding:14px;color:#e6e9f0;font-size:14px}
+  .cut-card h2{margin:0 0 10px;font-size:17px}
+  .cut-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+  .cut-row .btn{width:auto}
+  .cut-card select{background:#1a2029;color:#e6e9f0;border:1px solid #2a3140;border-radius:8px;padding:8px;max-width:100%;font-size:16px}
+  .cut-card input[type=range]{width:100%;height:30px}
+  .cut-ctl{display:grid;grid-template-columns:140px 1fr;gap:2px 10px;align-items:center}
+  @media (max-width:520px){.cut-ctl{grid-template-columns:1fr}}
+  #cutStage{position:relative;display:block;width:fit-content;max-width:100%;margin:10px auto;line-height:0;border-radius:8px;overflow:hidden;background-color:#2a3140;background-image:linear-gradient(45deg,#1f2530 25%,transparent 25%,transparent 75%,#1f2530 75%),linear-gradient(45deg,#1f2530 25%,transparent 25%,transparent 75%,#1f2530 75%);background-size:20px 20px;background-position:0 0,10px 10px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+  #cutCv{display:block;max-width:100%;max-height:52vh;width:auto;height:auto;touch-action:none;cursor:crosshair}
+  #cutOrig{position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none}
+  #cutBar{height:6px;background:#2a3140;border-radius:99px;overflow:hidden;display:none;margin:8px 0}
+  #cutBar i{display:block;height:100%;width:0;background:#4a6bea;transition:width .2s}
+  #cutStatus{color:#9aa4b5;min-height:1.3em;margin:6px 0}
+  #cutStatus.err{color:#ff6b78}
+
+  /* ---- Paneles de historia y logo ---- */
+  #spanel, #logoPanel{display:none;background:#141821;border-bottom:1px solid #2a3140;padding:10px 14px;color:#e6e9f0;font-size:13px}
+  #logoPanel{align-items:center;gap:12px;flex-wrap:wrap}
+  #logoPanel label{display:flex;align-items:center;gap:8px;color:#9aa4b5;flex:1;min-width:200px}
+  #logoPanel .btn{width:auto}
+  .cp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 14px}
+  .cp-grid label{display:flex;flex-direction:column;gap:2px;color:#9aa4b5}
+  .cp-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+  .cp-row:first-child{margin-top:0;margin-bottom:6px}
+  .cp-row label{display:flex;align-items:center;gap:6px;color:#9aa4b5}
+  .cp-row .btn{width:auto}
+  .cp-row .chip{min-width:40px;padding:7px 12px}
+  #spanel input[type=range], #logoPanel input[type=range]{width:100%}
+  #spanel select{background:#1a2029;color:#e6e9f0;border:1px solid #2a3140;border-radius:8px;padding:6px;font-size:16px}
+
+  .stage-tools{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .stage-tools .btn{width:auto}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="topbar">
+    <div class="brand"><b>1909 RSO</b><span>Editor · fondo, círculos, historias y logo · 2000×2500</span></div>
+
+    <div class="divider"></div>
+
+    <div class="field">
+      <label>Fondo</label>
+      <button class="btn filebtn">Subir imagen
+        <input type="file" id="bgInput" accept="image/*">
+      </button>
+    </div>
+
+    <div class="field" id="cutField" style="display:none;">
+      <label>Recorte</label>
+      <button class="btn" id="cutOpen">Editar recorte</button>
+      <button class="btn subtle" id="cutRestore">Restaurar original</button>
+    </div>
+
+    <div class="field">
+      <label>Círculo</label>
+      <button class="btn filebtn">Añadir círculo
+        <input type="file" id="ciInput" accept="image/*">
+      </button>
+    </div>
+
+    <div class="field">
+      <label>Historia</label>
+      <button class="btn filebtn">Añadir historia
+        <input type="file" id="stInput" accept="image/*" multiple>
+      </button>
+    </div>
+
+    <div class="field">
+      <label>Logo</label>
+      <button class="btn filebtn">Subir logo
+        <input type="file" id="logoInput" accept="image/*">
+      </button>
+    </div>
+
+    <div class="divider"></div>
+
+    <button class="btn primary" id="downloadBtn">Descargar PNG</button>
+  </div>
+
+  <div id="spanel">
+    <div class="cp-row" id="spChips"></div>
+    <div class="cp-row">
+      <label>Forma
+        <select id="spK">
+          <option value="circle">Círculo</option>
+          <option value="story">Historia (esquinas redondeadas)</option>
+        </select>
+      </label>
+    </div>
+    <div class="cp-grid">
+      <label>Grosor del borde <input type="range" id="spW" min="0" max="60" value="8"></label>
+      <label class="os">Redondeo de esquinas <input type="range" id="spR" min="0" max="50" value="8"></label>
+      <label class="oc">Altura desde la que sobresale <input type="range" id="spP" min="0" max="100" value="50"></label>
+    </div>
+    <div class="cp-row">
+      <span style="color:#9aa4b5">Editar en el lienzo:</span>
+      <button class="btn toggle-on" id="spModeMove">Mover y tamaño</button>
+      <button class="btn" id="spModePhoto">Ajustar foto</button>
+      <button class="btn oc" id="spModePop">Lo que sobresale</button>
+    </div>
+    <div class="cp-row">
+      <label>Borde <input type="color" id="spC" value="#ffffff"></label>
+      <label><input type="checkbox" id="spS" checked> Sombra</label>
+      <label class="oc"><input type="checkbox" id="spPop" checked> Que sobresalga la cabeza</label>
+      <label class="os">Proporción
+        <select id="spA">
+          <option value="9:16">9:16 (historia)</option>
+          <option value="4:5">4:5</option>
+          <option value="1:1">1:1</option>
+          <option value="orig">Original</option>
+        </select>
+      </label>
+      <label>Orden
+        <select id="spO">
+          <option value="auto">Automático</option>
+          <option value="behind">Detrás del recorte del fondo</option>
+          <option value="front">Delante de todo</option>
+        </select>
+      </label>
+      <button class="btn oc" id="spCut">Quitar fondo a esta foto</button>
+      <button class="btn subtle" id="spDel">Quitar elemento</button>
+    </div>
+  </div>
+
+  <div id="logoPanel">
+    <span style="color:#9aa4b5">Logo</span>
+    <label>Tamaño <input type="range" id="lgS" min="40" max="500" value="150"></label>
+    <button class="btn subtle" id="lgDel">Quitar logo</button>
+  </div>
+
+  <div id="stage-wrap">
+    <div>
+      <div id="stage">
+        <canvas id="canvas" width="2000" height="2500"></canvas>
+        <canvas id="ov" width="2000" height="2500" style="position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;"></canvas>
+      </div>
+      <div class="stage-tools">
+        <button class="btn subtle toggle-on" id="touchBtn">Tocar el lienzo: sí</button>
+        <button class="btn subtle" id="photoLockBtn">🔓 Captura: editable</button>
+        <button class="btn subtle" id="bgReset">↺ Restablecer fondo</button>
+      </div>
+      <div id="hint">Sube un fondo (y quítale el fondo para que el jugador quede por delante), añade círculos o historias y el logo. Arrastra, pellizca y gira directamente sobre el lienzo. Elige si cada elemento es un círculo o una historia redondeada. Doble toque sobre uno para mover la foto de dentro. El logo se recuerda en este navegador.</div>
+    </div>
+  </div>
+
+</div>
+
+<div id="cutModal" role="dialog" aria-modal="true" aria-label="Quitar fondo">
+  <div class="cut-card">
+    <h2>Quitar fondo</h2>
+    <div class="cut-row">
+      <label for="cutEngine">Motor</label>
+      <select id="cutEngine">
+        <option value="rmbg">Alta calidad · RMBG 1.4 (176 MB)</option>
+        <option value="rmbg_q8">Alta calidad comprimida (44 MB, móviles)</option>
+        <option value="isnet">ISNet máxima</option>
+        <option value="isnet_quint8">ISNet rápida</option>
+      </select>
+    </div>
+    <div id="cutBar"><i id="cutFill"></i></div>
+    <div id="cutStatus"></div>
+    <div id="cutStage"><canvas id="cutCv"></canvas><img id="cutOrig" alt="Original"></div>
+    <div class="cut-row">
+      <button class="btn toggle-on" id="cutErase">Borrar</button>
+      <button class="btn" id="cutRest">Restaurar</button>
+      <button class="btn" id="cutUndoBtn" disabled>Deshacer</button>
+      <button class="btn" id="cutHold">Mantén para ver original</button>
+    </div>
+    <div class="cut-ctl"><span>Tamaño del pincel</span><input type="range" id="cutBrush" min="1" max="40" value="10"></div>
+    <div class="cut-ctl"><span>Recorte del borde</span><input type="range" id="cutThr" min="-60" max="60" value="0"></div>
+    <div class="cut-ctl"><span>Nitidez del borde</span><input type="range" id="cutHard" min="10" max="60" value="10"></div>
+    <div class="cut-row" style="margin-top:12px">
+      <button class="btn primary" id="cutApply" disabled>Aplicar</button>
+      <button class="btn subtle" id="cutCancel">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ EDITOR PRINCIPAL ============ -->
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const W = 2000, H = 2500;
+  const cvs = $('canvas'), ctx = cvs.getContext('2d');
+  const ov = $('ov'), octx = ov.getContext('2d');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const dims = i => [i.naturalWidth || i.width, i.naturalHeight || i.height];
+  const dist = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
+
+  // ---------- Estado ----------
+  const T = { ox: 0, oy: 0, z: 1, rot: 0 };          // transformación del fondo
+  let bgImage = null, bgLoaded = false, cutAsked = false;
+  const stories = []; let sel = -1;
+  let inner = false, popMode = false, photoLock = false, editOn = true;
+  const logo = { img: null, x: 1850, y: 170, w: 150 };
+  const LS_LOGO = 'rso_logo_img', LS_POS = 'rso_logo_pos';
+
+  // ---------- Utilidades ----------
+  function loadImg(file){
+    return new Promise((ok, ko) => {
+      const im = new Image();
+      im.onload = () => ok(im);
+      im.onerror = () => ko(new Error('No se pudo leer la imagen'));
+      im.src = URL.createObjectURL(file);
+    });
+  }
+  const readDataURL = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+
+  function rrPath(c, x, y, w, h, r){
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  function rr(c, x, y, w, h, r){ c.beginPath(); rrPath(c, x, y, w, h, r); }
+
+  // ---------- Geometría de historias ----------
+  const sH = s => s.w * s.ar;
+  const sR = s => s.w * s.rad / 100;
+  function sPt(s, lx, ly){ const c = Math.cos(s.rot), n = Math.sin(s.rot); return [s.x + lx * c - ly * n, s.y + lx * n + ly * c]; }
+  function sLocal(s, x, y){ const c = Math.cos(s.rot), n = Math.sin(s.rot), dx = x - s.x, dy = y - s.y; return [dx * c + dy * n, -dx * n + dy * c]; }
+  function sHit(s, x, y){ const [lx, ly] = sLocal(s, x, y); if (isC(s)) return Math.hypot(lx, ly) <= s.w / 2 + s.bw; return Math.abs(lx) <= s.w / 2 + s.bw && Math.abs(ly) <= sH(s) / 2 + s.bw; }
+  const isC = s => s.kind === 'circle';
+  const hAng = s => isC(s) ? (s.irot || 0) : s.rot;
+  const popLineY = s => s.y - s.w / 2 + s.popY * s.w / 2;
+  function setPop(s, y){ s.popY = clamp((y - (s.y - s.w / 2)) / (s.w / 2), 0, 1); s.pop = true; $('spP').value = Math.round(s.popY * 100); $('spPop').checked = true; }
+  function rotHandle(s, sc){ const d = sH(s) / 2 + s.bw + 5 * sc + 60 * sc, a = hAng(s); return [s.x + Math.sin(a) * d, s.y - Math.cos(a) * d]; }
+  function resLocal(s, sc){
+    const m = s.bw + 5 * sc, w2 = s.w / 2 + m, h2 = sH(s) / 2 + m, Rm = Math.min(sR(s) + m, w2, h2);
+    return [w2 - Rm + Rm * Math.SQRT1_2, h2 - Rm + Rm * Math.SQRT1_2];
+  }
+  function resHandle(s, sc){ const [lx, ly] = resLocal(s, sc); return sPt(s, lx, ly); }
+  function clampPan(s){
+    if (s.irot){ s.ox = clamp(s.ox, -.5, .5); s.oy = clamp(s.oy, -.5, .5); return; }
+    const [iw, ih] = dims(s.img), h = sH(s), k = Math.max(s.w / iw, h / ih) * s.z;
+    const mx = Math.max(0, (iw * k - s.w) / 2) / s.w, my = Math.max(0, (ih * k - h) / 2) / s.w;
+    s.ox = clamp(s.ox, -mx, mx); s.oy = clamp(s.oy, -my, my);
+  }
+  function applyRatio(s){
+    if (s.ratio === 'orig'){ const [iw, ih] = dims(s.img); s.ar = ih / iw; }
+    else { const [a, b] = s.ratio.split(':').map(Number); s.ar = b / a; }
+    s.z = Math.max(1, s.z); clampPan(s);
+  }
+  const cutOn = () => !!window.__cutApplied && !!window.__origBg;
+  const isBehind = s => cutOn() && (s.order === 'behind' || s.order === 'auto');
+  const storyAt = (x, y) => {
+    if (sel >= 0 && sHit(stories[sel], x, y)) return sel;
+    for (let i = stories.length - 1; i >= 0; i--) if (sHit(stories[i], x, y)) return i;
+    return -1;
+  };
+
+  // ---------- Dibujo ----------
+  function drawCover(img){
+    const ir = img.width / img.height, cr = W / H; let dw, dh;
+    if (ir > cr){ dh = H; dw = H * ir; } else { dw = W; dh = W / ir; }
+    dw *= T.z; dh *= T.z;
+    ctx.save(); ctx.translate(W / 2 + T.ox, H / 2 + T.oy); ctx.rotate(T.rot);
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh); ctx.restore();
+  }
+  function bgRect(){
+    const im = window.__origBg; if (!im) return null;
+    const ir = im.width / im.height, cr = W / H;
+    let dw = ir > cr ? H * ir : W, dh = ir > cr ? H : W / ir; dw *= T.z; dh *= T.z;
+    return { cx: W / 2 + T.ox, cy: H / 2 + T.oy, dw, dh, rot: T.rot };
+  }
+  function drawPhoto(c, s, im){
+    const w = s.w, h = sH(s), [iw, ih] = dims(im), k = Math.max(w / iw, h / ih) * s.z;
+    c.save(); c.translate(s.ox * w, s.oy * w); c.rotate(s.irot || 0);
+    c.drawImage(im, -iw * k / 2, -ih * k / 2, iw * k, ih * k); c.restore();
+  }
+  function drawStory(c, s){
+    const w = s.w, h = sH(s), b = s.bw, R = sR(s);
+    c.save(); c.translate(s.x, s.y); c.rotate(s.rot);
+    if (s.shadow){ c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 70; c.shadowOffsetY = 20; }
+    rr(c, -w / 2 - b, -h / 2 - b, w + 2 * b, h + 2 * b, R + b);
+    c.fillStyle = b > 0 ? s.color : '#1a1a1a'; c.fill();
+    c.restore();
+    c.save(); c.translate(s.x, s.y); c.rotate(s.rot);
+    rr(c, -w / 2, -h / 2, w, h, R); c.clip();
+    drawPhoto(c, s, s.img);
+    c.restore();
+    if (isC(s) && s.cut && s.pop){
+      c.save(); c.translate(s.x, s.y); c.beginPath();
+      c.arc(0, 0, w / 2, 0, Math.PI * 2); c.rect(-6000, -6000, 12000, 6000 + (-w / 2 + s.popY * w / 2));
+      c.clip(); drawPhoto(c, s, s.cut); c.restore();
+    }
+  }
+  function drawLogo(){
+    if (!logo.img) return;
+    const [iw, ih] = dims(logo.img), h = logo.w * ih / iw;
+    ctx.drawImage(logo.img, logo.x - logo.w / 2, logo.y - h / 2, logo.w, h);
+  }
+  function render(){
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#111318'; ctx.fillRect(0, 0, W, H);
+    if (bgImage){
+      if (cutOn()) drawCover(window.__origBg);
+      stories.forEach(s => { if (isBehind(s)) drawStory(ctx, s); });
+      drawCover(bgImage);
+      stories.forEach(s => { if (!isBehind(s)) drawStory(ctx, s); });
+    } else stories.forEach(s => drawStory(ctx, s));
+    drawLogo();
+    drawOverlay();
+  }
+  let pending = false;
+  function redraw(){ if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; render(); }); }
+
+  // ---------- Superposición (guías) ----------
+  const scale = () => cvs.width / cvs.getBoundingClientRect().width;
+  const rotPt = (r, lx, ly) => { const c = Math.cos(r.rot), s = Math.sin(r.rot); return [r.cx + lx * c - ly * s, r.cy + lx * s + ly * c]; };
+  function bgHandles(sc){
+    const r = bgRect(); if (!r) return null;
+    const m = 26 * sc, hw = r.dw / 2, hh = r.dh / 2;
+    const cl = p => [clamp(p[0], m, W - m), clamp(p[1], m, H - m)];
+    return { r, hw, hh,
+      corners: [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => cl(rotPt(r, x, y))),
+      rot: cl(rotPt(r, 0, -hh - 70 * sc)), top: rotPt(r, 0, -hh) };
+  }
+  function dot(x, y, col, sc){ octx.beginPath(); octx.arc(x, y, 15 * sc, 0, Math.PI * 2); octx.fillStyle = col; octx.fill(); octx.lineWidth = 4 * sc; octx.strokeStyle = '#fff'; octx.stroke(); }
+  function drawBgOverlay(sc){
+    if (!bgLoaded) return; const h = bgHandles(sc); if (!h) return;
+    const P = [[-h.hw, -h.hh], [h.hw, -h.hh], [h.hw, h.hh], [-h.hw, h.hh]].map(([x, y]) => rotPt(h.r, x, y));
+    octx.save(); octx.setLineDash([]); octx.strokeStyle = '#fff'; octx.lineWidth = 3 * sc;
+    octx.beginPath(); P.forEach((p, i) => i ? octx.lineTo(p[0], p[1]) : octx.moveTo(p[0], p[1])); octx.closePath(); octx.stroke();
+    octx.beginPath(); octx.moveTo(h.top[0], h.top[1]); octx.lineTo(h.rot[0], h.rot[1]); octx.stroke();
+    h.corners.forEach(([x, y]) => { octx.fillStyle = '#fff'; octx.strokeStyle = '#4a9eff'; octx.lineWidth = 4 * sc; octx.beginPath(); octx.rect(x - 13 * sc, y - 13 * sc, 26 * sc, 26 * sc); octx.fill(); octx.stroke(); });
+    dot(h.rot[0], h.rot[1], '#2ecc71', sc);
+    octx.restore();
+  }
+  function rotGuide(s, sc){
+    const m = s.bw + 5 * sc, a = hAng(s), d0 = sH(s) / 2 + m, b = rotHandle(s, sc);
+    octx.save(); octx.strokeStyle = '#2ecc71'; octx.lineWidth = 3 * sc; octx.beginPath();
+    octx.moveTo(s.x + Math.sin(a) * d0, s.y - Math.cos(a) * d0); octx.lineTo(b[0], b[1]); octx.stroke(); octx.restore();
+    dot(b[0], b[1], '#2ecc71', sc);
+  }
+  function drawInner(s, sc){
+    const w = s.w, h = sH(s), R = sR(s), [iw, ih] = dims(s.img), k = Math.max(w / iw, h / ih) * s.z;
+    octx.save(); octx.translate(s.x, s.y); octx.rotate(s.rot);
+    octx.save(); octx.beginPath(); octx.rect(-6000, -6000, 12000, 12000); rrPath(octx, -w / 2, -h / 2, w, h, R); octx.clip('evenodd');
+    octx.globalAlpha = .6; drawPhoto(octx, s, s.img); octx.restore();
+    octx.save(); octx.translate(s.ox * w, s.oy * w); octx.rotate(s.irot || 0);
+    octx.lineWidth = 3 * sc; octx.strokeStyle = 'rgba(255,255,255,.75)'; octx.setLineDash([14 * sc, 8 * sc]);
+    octx.strokeRect(-iw * k / 2, -ih * k / 2, iw * k, ih * k); octx.restore();
+    rr(octx, -w / 2, -h / 2, w, h, R);
+    octx.lineWidth = 7 * sc; octx.strokeStyle = 'rgba(0,0,0,.65)'; octx.stroke();
+    octx.lineWidth = 3.5 * sc; octx.strokeStyle = '#4a9eff'; octx.stroke();
+    octx.restore();
+    if (isC(s)) rotGuide(s, sc);
+  }
+  function drawStoryGuides(s, sc){
+    const w = s.w, h = sH(s), m = s.bw + 5 * sc;
+    octx.save(); octx.translate(s.x, s.y); octx.rotate(s.rot);
+    octx.lineWidth = 3 * sc; octx.strokeStyle = '#4a9eff'; octx.setLineDash([12 * sc, 8 * sc]);
+    rr(octx, -w / 2 - m, -h / 2 - m, w + 2 * m, h + 2 * m, sR(s) + m); octx.stroke();
+    octx.restore();
+    rotGuide(s, sc);
+    const r = resHandle(s, sc); dot(r[0], r[1], '#4a9eff', sc);
+    if (popMode && isC(s)){
+      const y = popLineY(s);
+      octx.save(); octx.strokeStyle = '#ff9a2e'; octx.lineWidth = 4 * sc; octx.setLineDash([16 * sc, 10 * sc]);
+      octx.beginPath(); octx.moveTo(s.x - s.w * .65, y); octx.lineTo(s.x + s.w * .65, y); octx.stroke(); octx.setLineDash([]);
+      dot(s.x, y, '#ff9a2e', sc); octx.restore();
+    }
+  }
+  function drawOverlay(){
+    octx.clearRect(0, 0, W, H);
+    if (!editOn) return;
+    const sc = scale(), s = stories[sel];
+    if (inner && s){ drawInner(s, sc); return; }
+    drawBgOverlay(sc);
+    if (logo.img){
+      const [iw, ih] = dims(logo.img), h = logo.w * ih / iw;
+      octx.save(); octx.strokeStyle = 'rgba(255,255,255,.55)'; octx.lineWidth = 2 * sc; octx.setLineDash([10 * sc, 8 * sc]);
+      octx.strokeRect(logo.x - logo.w / 2 - 6 * sc, logo.y - h / 2 - 6 * sc, logo.w + 12 * sc, h + 12 * sc); octx.restore();
+    }
+    if (s) drawStoryGuides(s, sc);
+  }
+
+  // ---------- UI ----------
+  function upd(){
+    cvs.style.touchAction = (editOn && (bgLoaded || stories.length || logo.img)) ? 'none' : '';
+    const pl = $('photoLockBtn');
+    pl.textContent = photoLock ? '🔒 Foto: bloqueada' : (inner ? '✋ Moviendo foto · doble toque para salir' : '🔓 Foto: editable');
+    pl.classList.toggle('toggle-on', inner);
+    const tb = $('touchBtn'); tb.textContent = 'Tocar el lienzo: ' + (editOn ? 'sí' : 'no'); tb.classList.toggle('toggle-on', editOn);
+    $('spModeMove').classList.toggle('toggle-on', !inner && !popMode);
+    $('spModePhoto').classList.toggle('toggle-on', inner);
+    $('spModePop').classList.toggle('toggle-on', popMode);
+    redraw();
+  }
+  function buildChips(){
+    const c = $('spChips'); c.innerHTML = '<span style="color:#9aa4b5">Historias:</span>';
+    stories.forEach((s, i) => {
+      const b = document.createElement('button'); b.className = 'btn chip'; b.textContent = (isC(s) ? '●' : '▮') + (i + 1);
+      b.onclick = () => { sel = i; inner = false; popMode = false; syncPanel(); };
+      c.appendChild(b);
+    });
+  }
+  function syncPanel(){
+    const s = stories[sel];
+    $('spanel').style.display = s ? 'block' : 'none';
+    if (s){
+      $('spK').value = s.kind; $('spW').value = s.bw; $('spR').value = s.rad; $('spC').value = s.color;
+      $('spS').checked = s.shadow; $('spA').value = s.ratio; $('spO').value = s.order;
+      $('spP').value = Math.round(s.popY * 100); $('spPop').checked = s.pop;
+      document.querySelectorAll('#spanel .oc').forEach(el => el.style.display = isC(s) ? '' : 'none');
+      document.querySelectorAll('#spanel .os').forEach(el => el.style.display = isC(s) ? 'none' : '');
+      if (!isC(s)) popMode = false;
+    }
+    [...$('spChips').querySelectorAll('.chip')].forEach((b, i) => b.classList.toggle('toggle-on', i === sel));
+    upd();
+  }
+  function readPanel(){
+    const s = stories[sel]; if (!s) return;
+    s.bw = +$('spW').value; s.rad = +$('spR').value; s.color = $('spC').value;
+    s.shadow = $('spS').checked; s.order = $('spO').value; s.popY = +$('spP').value / 100; s.pop = $('spPop').checked;
+    redraw();
+  }
+  ['spW', 'spR', 'spC', 'spS', 'spO', 'spP', 'spPop'].forEach(id => $(id).addEventListener('input', readPanel));
+  $('spO').addEventListener('change', readPanel);
+  $('spA').addEventListener('change', () => { const s = stories[sel]; if (!s) return; s.ratio = $('spA').value; applyRatio(s); redraw(); });
+  $('spModeMove').onclick = () => { inner = false; popMode = false; upd(); };
+  $('spModePhoto').onclick = () => { if (stories[sel]){ photoLock = false; inner = true; popMode = false; upd(); } };
+  $('spModePop').onclick = () => { const s = stories[sel]; if (s && isC(s)){ popMode = true; inner = false; upd(); } };
+  $('spK').addEventListener('change', () => { const s = stories[sel]; if (!s) return; setKind(s, $('spK').value); syncPanel(); });
+  $('spCut').onclick = () => { const s = stories[sel]; if (s) cutItem(s); };
+  $('spDel').onclick = () => {
+    if (sel < 0) return; stories.splice(sel, 1); inner = false; popMode = false;
+    sel = Math.min(sel, stories.length - 1); buildChips(); syncPanel();
+  };
+  $('photoLockBtn').onclick = () => { photoLock = !photoLock; if (photoLock) inner = false; upd(); };
+  $('touchBtn').onclick = () => { editOn = !editOn; if (!editOn) inner = false; upd(); };
+  $('bgReset').onclick = () => { T.ox = 0; T.oy = 0; T.z = 1; T.rot = 0; redraw(); };
+  window.addEventListener('resize', drawOverlay);
+
+  // ---------- Carga de fondo ----------
+  function askBgCut(next){
+    if (bgImage && !window.__cutApplied && !cutAsked && window.__autoBgCut){ cutAsked = true; window.__autoBgCut(next); return true; }
+    return false;
+  }
+  $('bgInput').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const im = await loadImg(f);
+      bgImage = im; window.__origBg = im; window.__cutApplied = false; bgLoaded = true; cutAsked = false;
+      T.ox = 0; T.oy = 0; T.z = 1; T.rot = 0;
+      window.dispatchEvent(new CustomEvent('bgloaded', { detail: im }));
+      upd();
+      if (stories.length) setTimeout(askBgCut, 0);
+    } catch (err){ alert(err.message); }
+  });
+
+  // ---------- Historias ----------
+  function setKind(s, kind){
+    s.kind = kind; popMode = false; s.irot = 0;
+    if (kind === 'circle'){ s.ratio = '1:1'; s.rad = 50; s.rot = 0; }
+    else { s.ratio = '9:16'; s.rad = 8; }
+    applyRatio(s);
+  }
+  function cutItem(s){ window.__openCut(s.img, o => { s.cut = o; s.pop = true; syncPanel(); }); }
+  function addItem(im, kind){
+    const n = stories.length;
+    const s = { kind, img: im, cut: null, x: 540, y: 820, w: 740, ar: 1.78, ratio: '9:16', rad: 8, bw: 8, color: '#ffffff',
+      shadow: true, z: 1, ox: 0, oy: 0, rot: 0, irot: 0, order: 'auto', pop: true, popY: .5 };
+    setKind(s, kind);
+    if (kind === 'circle'){ s.x = 1500; s.y = 1050; s.w = 760; s.bw = 14; s.shadow = false; }
+    else { s.x += (n % 3) * 90; s.y += (n % 3) * 90; }
+    stories.push(s); sel = stories.length - 1; inner = false;
+    buildChips(); syncPanel();
+    return s;
+  }
+  $('stInput').addEventListener('change', async e => {
+    const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+    for (const f of files){ try { addItem(await loadImg(f), 'story'); } catch (err){ alert(err.message); } }
+    askBgCut();
+  });
+  $('ciInput').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const s = addItem(await loadImg(f), 'circle');
+      if (!askBgCut(() => cutItem(s))) cutItem(s);
+    } catch (err){ alert(err.message); }
+  });
+
+  // ---------- Logo ----------
+  function saveLogoPos(){ try { localStorage.setItem(LS_POS, JSON.stringify({ x: logo.x, y: logo.y, w: logo.w })); } catch (_){} }
+  function setLogo(url, fresh){
+    const im = new Image();
+    im.onload = () => {
+      logo.img = im;
+      if (fresh){ const [iw, ih] = dims(im); logo.w = +$('lgS').value || 150; logo.x = W - 60 - logo.w / 2; logo.y = 60 + (logo.w * ih / iw) / 2; }
+      else { try { const p = JSON.parse(localStorage.getItem(LS_POS) || 'null'); if (p){ logo.x = p.x; logo.y = p.y; logo.w = p.w; } } catch (_){} }
+      $('lgS').value = logo.w; $('logoPanel').style.display = 'flex';
+      if (fresh){ try { localStorage.setItem(LS_LOGO, url); } catch (_){} saveLogoPos(); }
+      upd();
+    };
+    im.src = url;
+  }
+  $('logoInput').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { setLogo(await readDataURL(f), true); } catch (err){ alert('No se pudo leer el logo'); }
+  });
+  $('lgS').addEventListener('input', () => { logo.w = +$('lgS').value; saveLogoPos(); redraw(); });
+  $('lgDel').onclick = () => {
+    logo.img = null; $('logoPanel').style.display = 'none';
+    try { localStorage.removeItem(LS_LOGO); localStorage.removeItem(LS_POS); } catch (_){}
+    upd();
+  };
+  try { const sv = localStorage.getItem(LS_LOGO); if (sv) setLogo(sv, false); } catch (_){}
+  function inLogo(x, y, sc){
+    if (!logo.img) return false;
+    const [iw, ih] = dims(logo.img), h = logo.w * ih / iw, m = 14 * sc;
+    return Math.abs(x - logo.x) <= logo.w / 2 + m && Math.abs(y - logo.y) <= h / 2 + m;
+  }
+
+  // ---------- Gestos ----------
+  const pts = new Map(); let g = null;
+  const pt = e => { const r = cvs.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+  const snapBg = () => {
+    const v = [...pts.values()];
+    if (v.length > 1) return { t: 'bpinch', c: [(v[0][0] + v[1][0]) / 2, (v[0][1] + v[1][1]) / 2], d: dist(v[0][0], v[0][1], v[1][0], v[1][1]) || 1, a: Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]), ox: T.ox, oy: T.oy, z: T.z, rot: T.rot };
+    return { t: 'bdrag', c: v[0], ox: T.ox, oy: T.oy };
+  };
+  const pinchBase = () => { const [p, q] = [...pts.values()]; return { d: dist(p[0], p[1], q[0], q[1]) || 1, a: Math.atan2(q[1] - p[1], q[0] - p[0]) }; };
+
+  function hit(x, y, sc){
+    const s = stories[sel];
+    if (popMode && s && isC(s)) return { t: 'pop' };
+    if (inner && s){
+      if (isC(s)){ const rh = rotHandle(s, sc); if (dist(x, y, rh[0], rh[1]) <= 38 * sc) return { t: 'srot' }; }
+      return { t: 'span', x, y, ox: s.ox, oy: s.oy };
+    }
+    if (s){
+      const rh = rotHandle(s, sc);
+      if (dist(x, y, rh[0], rh[1]) <= 38 * sc) return { t: 'srot' };
+      const ch = resHandle(s, sc);
+      if (dist(x, y, ch[0], ch[1]) <= 36 * sc) return { t: 'sres', w: s.w, d: dist(x, y, s.x, s.y) || 1 };
+    }
+    if (inLogo(x, y, sc)) return { t: 'logo', dx: x - logo.x, dy: y - logo.y };
+    const i = storyAt(x, y);
+    if (i >= 0){
+      if (i !== sel){ sel = i; inner = false; syncPanel(); }
+      return { t: 'smove', dx: x - stories[i].x, dy: y - stories[i].y };
+    }
+    if (bgLoaded){
+      const h = bgHandles(sc);
+      if (h){
+        if (dist(x, y, h.rot[0], h.rot[1]) <= 38 * sc) return { t: 'brot' };
+        if (h.corners.some(([hx, hy]) => dist(x, y, hx, hy) <= 34 * sc)) return { t: 'bscale', z: T.z, cx: h.r.cx, cy: h.r.cy, d: dist(x, y, h.r.cx, h.r.cy) || 1 };
+      }
+    }
+    return null;
+  }
+
+  cvs.addEventListener('pointerdown', e => {
+    if (!editOn) return;
+    const [x, y] = pt(e), sc = scale();
+    if (pts.size === 0){
+      const ng = hit(x, y, sc);
+      pts.set(e.pointerId, [x, y]);
+      if (!ng && !bgLoaded){ pts.delete(e.pointerId); return; }
+      g = ng || snapBg();
+      if (g.t === 'pop') setPop(stories[sel], y);
+    } else if (pts.size === 1 && g){
+      const s = stories[sel];
+      if (g.t === 'smove'){ pts.set(e.pointerId, [x, y]); g = Object.assign({ t: 'spinch', w: s.w, rot: s.rot }, pinchBase()); }
+      else if (g.t === 'span'){ pts.set(e.pointerId, [x, y]); g = Object.assign({ t: 'zpinch', z: s.z, irot: s.irot || 0 }, pinchBase()); }
+      else if (g.t === 'bdrag'){ pts.set(e.pointerId, [x, y]); g = snapBg(); }
+      else return;
+    } else return;
+    cvs.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+
+  cvs.addEventListener('pointermove', e => {
+    if (!g || !pts.has(e.pointerId)) return;
+    const p = pt(e), [x, y] = p; pts.set(e.pointerId, p);
+    const s = stories[sel], v = [...pts.values()];
+    switch (g.t){
+      case 'smove': s.x = clamp(x - g.dx, 0, W); s.y = clamp(y - g.dy, 0, H); break;
+      case 'sres': s.w = clamp(g.w * dist(x, y, s.x, s.y) / g.d, 150, 2400); clampPan(s); break;
+      case 'srot': { const a = Math.atan2(x - s.x, -(y - s.y)); if (isC(s)) s.irot = a; else s.rot = Math.abs(a) < 0.035 ? 0 : a; clampPan(s); break; }
+      case 'pop': setPop(s, y); break;
+      case 'span': {
+        const c = Math.cos(s.rot), n = Math.sin(s.rot), dx = x - g.x, dy = y - g.y;
+        s.ox = g.ox + (dx * c + dy * n) / s.w; s.oy = g.oy + (-dx * n + dy * c) / s.w; clampPan(s); break; }
+      case 'spinch': if (v.length > 1){
+        const f = dist(v[0][0], v[0][1], v[1][0], v[1][1]) / g.d;
+        s.w = clamp(g.w * f, 150, 2400); if (!isC(s)) s.rot = g.rot + (Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]) - g.a); clampPan(s);
+      } break;
+      case 'zpinch': if (v.length > 1){
+        s.z = clamp(g.z * dist(v[0][0], v[0][1], v[1][0], v[1][1]) / g.d, 1, 4);
+        if (isC(s)) s.irot = g.irot + (Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]) - g.a);
+        clampPan(s);
+      } break;
+      case 'logo': logo.x = clamp(x - g.dx, 0, W); logo.y = clamp(y - g.dy, 0, H); break;
+      case 'brot': T.rot = Math.atan2(x - (W / 2 + T.ox), -(y - (H / 2 + T.oy))); if (Math.abs(T.rot) < 0.035) T.rot = 0; break;
+      case 'bscale': T.z = clamp(g.z * dist(x, y, g.cx, g.cy) / g.d, 0.3, 5); break;
+      case 'bdrag': T.ox = g.ox + (x - g.c[0]); T.oy = g.oy + (y - g.c[1]); break;
+      case 'bpinch': if (v.length > 1){
+        const c = [(v[0][0] + v[1][0]) / 2, (v[0][1] + v[1][1]) / 2];
+        T.z = clamp(g.z * dist(v[0][0], v[0][1], v[1][0], v[1][1]) / g.d, 0.3, 5);
+        T.rot = g.rot + (Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]) - g.a);
+        T.ox = g.ox + (c[0] - g.c[0]); T.oy = g.oy + (c[1] - g.c[1]);
+      } break;
+    }
+    redraw();
+  });
+
+  const up = e => {
+    if (!pts.delete(e.pointerId) || !g) return;
+    if (g.t === 'logo') saveLogoPos();
+    if (pts.size === 0){ g = null; return; }
+    const [p] = [...pts.values()], s = stories[sel];
+    if (g.t === 'bpinch') g = snapBg();
+    else if (g.t === 'spinch') g = { t: 'smove', dx: p[0] - s.x, dy: p[1] - s.y };
+    else if (g.t === 'zpinch') g = { t: 'span', x: p[0], y: p[1], ox: s.ox, oy: s.oy };
+    else { pts.clear(); g = null; }
+  };
+  ['pointerup', 'pointercancel'].forEach(t => cvs.addEventListener(t, up));
+
+  cvs.addEventListener('wheel', e => {
+    if (!editOn) return;
+    const [x, y] = pt(e), s = stories[sel], f = Math.exp(-e.deltaY * 0.0015);
+    if (s && (inner || sHit(s, x, y))){
+      e.preventDefault();
+      if (inner){ s.z = clamp(s.z * f, 1, 4); clampPan(s); } else { s.w = clamp(s.w * f, 150, 2400); clampPan(s); }
+      redraw(); return;
+    }
+    if (bgLoaded && (e.ctrlKey || e.altKey || e.metaKey)){ e.preventDefault(); T.z = clamp(T.z * f, 0.3, 5); redraw(); }
+  }, { passive: false });
+
+  // Doble toque: entrar/salir de "mover la captura de dentro"
+  let tapS = null, lastTap = null;
+  cvs.addEventListener('pointerdown', e => {
+    if (!editOn) return;
+    if (tapS){ tapS.multi = true; return; }
+    const [x, y] = pt(e); tapS = { id: e.pointerId, x, y, t: performance.now(), multi: false };
+  });
+  cvs.addEventListener('pointerup', e => {
+    if (!tapS || e.pointerId !== tapS.id) return;
+    const s0 = tapS; tapS = null;
+    const [x, y] = pt(e), sc = scale(), now = performance.now();
+    if (s0.multi || dist(x, y, s0.x, s0.y) > 14 * sc || now - s0.t > 300){ lastTap = null; return; }
+    if (lastTap && now - lastTap.t < 380 && dist(x, y, lastTap.x, lastTap.y) < 70 * sc){
+      lastTap = null;
+      if (inner) inner = false;
+      else { const i = storyAt(x, y); if (i >= 0 && !photoLock){ sel = i; inner = true; popMode = false; syncPanel(); return; } }
+      upd();
+    } else lastTap = { x, y, t: now };
+  });
+  cvs.addEventListener('pointercancel', () => { tapS = null; });
+
+  // ---------- Descarga ----------
+  const downloadBtn = $('downloadBtn');
+  downloadBtn.addEventListener('click', () => {
+    downloadBtn.disabled = true;
+    const label = downloadBtn.textContent; downloadBtn.textContent = 'Generando…';
+    render();
+    cvs.toBlob(async blob => {
+      downloadBtn.disabled = false; downloadBtn.textContent = label;
+      if (!blob) return;
+      const fileName = 'historia_1909rso.png';
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })){
+        try { await navigator.share({ files: [file], title: '1909 RSO' }); return; }
+        catch (err){ if (err && err.name === 'AbortError') return; }
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a'); link.download = fileName; link.href = url;
+      document.body.appendChild(link); link.click(); document.body.removeChild(link);
+      setTimeout(() => { window.open(url, '_blank'); URL.revokeObjectURL(url); }, 300);
+    }, 'image/png');
+  });
+
+  // ---------- Enlace con el módulo de recorte ----------
+  window.__redraw = redraw;
+  window.__bg = { get: () => bgImage, set: i => { bgImage = i; redraw(); } };
+  upd();
+})();
+</script>
+
+<!-- ============ QUITAR FONDO (módulo) ============ -->
+<script type="module">
+const $ = id => document.getElementById(id);
+const MAX_SIDE = 2800;
+const IMGLY = ['https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm', 'https://esm.sh/@imgly/background-removal@1.5.5'];
+const TRANS = ['https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2', 'https://esm.sh/@huggingface/transformers@3.0.2'];
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('cutEngine').value = isIOS ? 'rmbg_q8' : 'rmbg';
+
+const cv = $('cutCv'), ctx = cv.getContext('2d');
+const S = { w: 0, h: 0, out: null, base: null, edit: null, lut: new Uint8Array(256), undo: [] };
+let origImg = null, imgly = null, tf = null, rm = null, busy = false, origUrl = null, curImg = null, curApply = null, curDone = null;
+const saved = new Map();
+
+const setStatus = (m, err = false) => { $('cutStatus').textContent = m; $('cutStatus').classList.toggle('err', err); };
+const setProgress = p => { $('cutBar').style.display = p == null ? 'none' : 'block'; if (p != null) $('cutFill').style.width = Math.round(p * 100) + '%'; };
+async function imp(list){ let e; for (const s of list){ try { return await import(s); } catch(x){ e = x; } } throw e || new Error('No se pudo cargar la librería'); }
+
+window.addEventListener('bgloaded', e => { origImg = e.detail; window.__cutApplied = false; $('cutField').style.display = 'none'; });
+
+function prepare(img){
+  const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height, k = Math.min(1, MAX_SIDE / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, ko) => c.toBlob(b => b ? ok({ c, blob: b }) : ko(new Error('No se pudo preparar la imagen')), 'image/png'));
+}
+async function runImgly(blob, model){
+  if (!imgly) imgly = await imp(IMGLY);
+  const out = await imgly.removeBackground(blob, { device: 'cpu', model, output: { format: 'image/png', quality: 1 },
+    progress: (key, cur, tot) => { const p = tot ? cur / tot : 0;
+      if (key.startsWith('fetch')) { setStatus('Descargando el modelo (solo la primera vez)… ' + Math.round(p * 100) + '%'); setProgress(.05 + p * .6); }
+      else { setStatus('Quitando el fondo…'); setProgress(.7 + p * .28); } } });
+  const bmp = await createImageBitmap(out), c = document.createElement('canvas'); c.width = S.w; c.height = S.h;
+  const x = c.getContext('2d'); x.drawImage(bmp, 0, 0, S.w, S.h);
+  const d = x.getImageData(0, 0, S.w, S.h).data, m = new Uint8Array(S.w * S.h);
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3];
+  return m;
+}
+async function runRMBG(blob, dtype){
+  if (!tf) { tf = await imp(TRANS); tf.env.allowLocalModels = false; }
+  if (!rm || rm.dtype !== dtype){
+    const cb = p => { if (p.status === 'progress' && p.progress != null){ setStatus('Descargando el modelo (solo la primera vez)… ' + Math.round(p.progress) + '%'); setProgress(.05 + p.progress / 100 * .6); } };
+    const model = await tf.AutoModel.from_pretrained('briaai/RMBG-1.4', { config: { model_type: 'custom' }, dtype, progress_callback: cb });
+    const processor = await tf.AutoProcessor.from_pretrained('briaai/RMBG-1.4', { config: { do_normalize: true, do_pad: false, do_rescale: true, do_resize: true, image_mean: [.5, .5, .5], feature_extractor_type: 'ImageFeatureExtractor', image_std: [1, 1, 1], resample: 2, rescale_factor: 1 / 255, size: { width: 1024, height: 1024 } } });
+    rm = { model, processor, dtype };
+  }
+  setStatus('Quitando el fondo…'); setProgress(.7);
+  await new Promise(r => setTimeout(r, 30));
+  const image = await tf.RawImage.fromBlob(blob);
+  const { pixel_values } = await rm.processor(image);
+  const { output } = await rm.model({ input: pixel_values });
+  const mask = await tf.RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(image.width, image.height);
+  return Uint8Array.from(mask.data);
+}
+const segment = (blob, e) => e === 'rmbg' ? runRMBG(blob, 'fp32') : e === 'rmbg_q8' ? runRMBG(blob, 'q8') : runImgly(blob, e);
+
+function buildLut(){
+  const t = +$('cutThr').value, k = +$('cutHard').value / 10;
+  for (let a = 0; a < 256; a++) S.lut[a] = (k === 1 && t === 0) ? a : Math.max(0, Math.min(255, (a - (128 + t)) * k + 128));
+}
+function composite(x0 = 0, y0 = 0, x1 = S.w, y1 = S.h){
+  const d = S.out.data, b = S.base, e = S.edit, l = S.lut, w = S.w;
+  for (let y = y0; y < y1; y++) for (let x = x0, i = y * w + x; x < x1; x++, i++){ const v = e[i]; d[i * 4 + 3] = v === 1 ? 0 : v === 2 ? 255 : l[b[i]]; }
+  ctx.putImageData(S.out, 0, 0, x0, y0, x1 - x0, y1 - y0);
+}
+let raf = 0;
+['cutThr', 'cutHard'].forEach(id => $(id).addEventListener('input', () => { buildLut(); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => composite()); }));
+
+async function start(){
+  if (!curImg || busy) return;
+  busy = true; $('cutApply').disabled = true; $('cutEngine').disabled = true;
+  try{
+    setStatus('Preparando la imagen…'); setProgress(.02);
+    const { c, blob } = await prepare(curImg);
+    S.w = c.width; S.h = c.height; cv.width = S.w; cv.height = S.h;
+    origUrl = URL.createObjectURL(blob); $('cutOrig').src = origUrl;
+    let engine = $('cutEngine').value, mask;
+    try { mask = await segment(blob, engine); }
+    catch(e){
+      console.warn('Falló el motor', engine, e);
+      if (!engine.startsWith('rmbg')) throw e;
+      setStatus('El motor de alta calidad no funcionó en este dispositivo. Probando ISNet…'); setProgress(.05);
+      mask = await segment(blob, 'isnet');
+    }
+    S.out = c.getContext('2d').getImageData(0, 0, S.w, S.h);
+    S.base = mask; S.edit = new Uint8Array(S.w * S.h); S.undo = []; $('cutUndoBtn').disabled = true;
+    $('cutThr').value = 0; $('cutHard').value = 10; buildLut(); composite();
+    setProgress(null); setStatus('Listo. Retoca con el pincel si hace falta y pulsa «Aplicar».');
+    $('cutApply').disabled = false;
+  } catch(e){
+    console.error(e); setProgress(null);
+    setStatus('No se pudo quitar el fondo. Prueba con otro motor o una foto más pequeña. (' + (e && e.message || e) + ')', true);
+  } finally { busy = false; $('cutEngine').disabled = false; }
+}
+
+function restoreSaved(sv, img){
+  S.src = img; S.w = sv.w; S.h = sv.h; cv.width = S.w; cv.height = S.h;
+  S.out = new ImageData(new Uint8ClampedArray(sv.out.data), sv.w, sv.h); S.base = sv.base; S.edit = sv.edit.slice(); S.undo = []; $('cutUndoBtn').disabled = true;
+  $('cutThr').value = sv.thr; $('cutHard').value = sv.hard; $('cutOrig').src = sv.url; buildLut(); composite();
+  $('cutApply').disabled = false; setProgress(null); setStatus('Editando el recorte guardado.');
+}
+const openModal = (img, apply, done) => {
+  curImg = img; curApply = apply; curDone = done || null;
+  $('cutModal').classList.add('open'); document.body.style.overflow = 'hidden';
+  const sv = saved.get(img);
+  if (sv && S.src !== img) restoreSaved(sv, img);
+  else if (!S.base || S.src !== img){ S.src = img; S.base = null; start(); }
+};
+function applyToBg(o){ window.__cutApplied = true; window.__bg.set(o); $('cutField').style.display = ''; }
+$('cutOpen').onclick = () => openModal(origImg, applyToBg);
+window.__openCut = openModal;
+window.__autoBgCut = next => openModal(origImg, applyToBg, next);
+const close = () => { $('cutModal').classList.remove('open'); document.body.style.overflow = ''; };
+const finish = () => { const d = curDone; curDone = null; close(); if (d) d(); };
+$('cutCancel').onclick = finish;
+$('cutEngine').onchange = () => { S.base = null; start(); };
+
+$('cutApply').onclick = () => {
+  if (!S.base) return;
+  const o = document.createElement('canvas'); o.width = S.w; o.height = S.h; o.getContext('2d').drawImage(cv, 0, 0);
+  saved.set(curImg, { w: S.w, h: S.h, out: S.out, base: S.base, edit: S.edit.slice(), thr: +$('cutThr').value, hard: +$('cutHard').value, url: $('cutOrig').src });
+  curApply(o); finish();
+};
+$('cutRestore').onclick = () => { window.__cutApplied = false; window.__bg.set(origImg); $('cutField').style.display = 'none'; saved.delete(origImg); S.base = null; };
+
+let tool = 1, drawing = false, last = null, bb = null;
+$('cutErase').onclick = () => { tool = 1; $('cutErase').classList.add('toggle-on'); $('cutRest').classList.remove('toggle-on'); };
+$('cutRest').onclick = () => { tool = 2; $('cutRest').classList.add('toggle-on'); $('cutErase').classList.remove('toggle-on'); };
+$('cutUndoBtn').onclick = () => { const p = S.undo.pop(); if (p){ S.edit = p; composite(); } $('cutUndoBtn').disabled = !S.undo.length; };
+const hold = $('cutHold');
+hold.addEventListener('pointerdown', e => { e.preventDefault(); $('cutOrig').style.display = 'block'; });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(t => hold.addEventListener(t, () => { $('cutOrig').style.display = 'none'; }));
+hold.style.touchAction = 'none'; hold.style.webkitUserSelect = 'none';
+
+function pos(e){ const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * S.w / r.width, (e.clientY - r.top) * S.h / r.height]; }
+function dab(x, y){
+  const r = Math.max(2, +$('cutBrush').value * S.w / 400), r2 = r * r;
+  const x0 = Math.max(0, Math.floor(x - r)), x1 = Math.min(S.w, Math.ceil(x + r) + 1), y0 = Math.max(0, Math.floor(y - r)), y1 = Math.min(S.h, Math.ceil(y + r) + 1);
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++){ const dx = i - x, dy = j - y; if (dx * dx + dy * dy <= r2) S.edit[j * S.w + i] = tool; }
+  bb = bb ? [Math.min(bb[0], x0), Math.min(bb[1], y0), Math.max(bb[2], x1), Math.max(bb[3], y1)] : [x0, y0, x1, y1];
+}
+function stroke(e){
+  const [x, y] = pos(e);
+  if (last){ const n = Math.ceil(Math.hypot(x - last[0], y - last[1]) / Math.max(1, +$('cutBrush').value * S.w / 800)); for (let k = 1; k <= n; k++) dab(last[0] + (x - last[0]) * k / n, last[1] + (y - last[1]) * k / n); }
+  else dab(x, y);
+  last = [x, y];
+  if (bb){ composite(bb[0], bb[1], bb[2], bb[3]); bb = null; }
+}
+cv.addEventListener('pointerdown', e => {
+  if (!S.base || busy) return;
+  e.preventDefault(); cv.setPointerCapture(e.pointerId);
+  S.undo.push(S.edit.slice()); if (S.undo.length > 6) S.undo.shift(); $('cutUndoBtn').disabled = false;
+  drawing = true; last = null; stroke(e);
+});
+cv.addEventListener('pointermove', e => { if (drawing) stroke(e); });
+['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { drawing = false; last = null; }));
+</script>
+</body>
+</html>
