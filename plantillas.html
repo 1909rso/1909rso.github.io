@@ -121,9 +121,7 @@ const $=id=>document.getElementById(id);
 // La miniatura se busca junto a la plantilla con el mismo nombre (.png).
 const templates=[
 {nombre:"Noticia historia",descripcion:"Plantilla de noticia en formato historia.",tipo:"Noticias",ruta:"/plantillas/noticiahistoria/noticiahistoria.html"},
-{nombre:"Noticia Fabrizio",descripcion:"Plantilla de noticia estilo Fabrizio Romano.",tipo:"Noticias",ruta:"/plantillas/noticiaFBR/noticiaFBR.html"},
-{nombre:"Declaración Fabrizio",descripcion:"Plantilla de declaraciones estilo Fabrizio Romano.",tipo:"Declaraciones",ruta:"/plantillas/declaracionesFBR/declaracionesFBR.html"},
-{nombre:"Carrusel FotMob",descripcion:"Carrusel de perfil de jugador estilo FotMob.",tipo:"Jugadores",ruta:"/plantillas/carruselfutmob/carruselfutmob.html"}
+{nombre:"Editor video",descripcion:"Esitor de videos basicos.",tipo:"Video",ruta:"/plantillas/video/video.html"}
 ];
 
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
