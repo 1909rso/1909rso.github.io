@@ -1,439 +1,197 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Plantillas</title>
-    <style>
-        /* Estilos generales */
-        body {
-            font-family: Arial, sans-serif;
-            margin: 0;
-            padding: 0;
-            background-color: #f4f4f4;
-            color: #333;
-        }
-
-        header {
-            background-color: #004080; /* Azul sobrio inspirado en Real Sociedad */
-            color: white;
-            text-align: center;
-            padding: 20px;
-        }
-
-        h1 {
-            margin: 0;
-            font-size: 2em;
-        }
-
-        /* Controles */
-        .controls {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
-            align-items: center;
-            padding: 20px;
-            background-color: white;
-            border-bottom: 1px solid #ddd;
-        }
-
-        .filters, .sorting {
-            display: flex;
-            gap: 10px;
-        }
-
-        input, select {
-            padding: 8px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-        }
-
-        .counter {
-            font-weight: bold;
-            color: #004080;
-        }
-
-        /* Grid de tarjetas */
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-            gap: 20px;
-            padding: 20px;
-        }
-
-        .card {
-            background-color: white;
-            border: 1px solid #ddd;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-            cursor: pointer;
-            transition: transform 0.2s;
-        }
-
-        .card:hover {
-            transform: scale(1.05);
-        }
-
-        .card img {
-            width: 100%;
-            height: 150px;
-            object-fit: cover;
-        }
-
-        .card-content {
-            padding: 15px;
-        }
-
-        .card h3 {
-            margin: 0 0 10px 0;
-            font-size: 1.2em;
-        }
-
-        .card p {
-            margin: 5px 0;
-        }
-
-        .rating {
-            color: #ffd700; /* Dorado para estrellas */
-            font-size: 1.2em;
-        }
-
-        /* Modal */
-        .modal {
-            display: none;
-            position: fixed;
-            z-index: 1;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.5);
-        }
-
-        .modal-content {
-            background-color: white;
-            margin: 10% auto;
-            padding: 20px;
-            border-radius: 8px;
-            width: 80%;
-            max-width: 600px;
-            position: relative;
-        }
-
-        .close {
-            position: absolute;
-            top: 10px;
-            right: 15px;
-            font-size: 28px;
-            cursor: pointer;
-        }
-
-        .modal img {
-            width: 100%;
-            max-height: 300px;
-            object-fit: cover;
-            margin-bottom: 15px;
-        }
-
-        /* Responsividad */
-        @media (max-width: 768px) {
-            .controls {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .grid {
-                grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-            }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marcador · Plantillas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080b10;color:#f4f6fa;font:14px system-ui,-apple-system,sans-serif}
+button{padding:10px 13px;border:1px solid #2b3544;border-radius:8px;background:#171e28;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
+button:hover{border-color:#3b485c}
+h1,h2,h3{margin:0}
+.card{background:#10151d;border:1px solid #202936;border-radius:14px;padding:20px}
+.muted{color:#8d98a9}
+.hidden{display:none!important}
+.empty{padding:22px;border:1px dashed #2b3544;border-radius:10px;color:#8d98a9;text-align:center}
+input,select,textarea{display:block;width:100%;padding:11px;border-radius:8px;border:1px solid #2b3544;background:#0d1219;color:#fff;font:inherit}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#f4f6fa}
+textarea{resize:vertical;min-height:120px}
+label{display:block;font-size:12px;font-weight:700;color:#aeb8c7;margin:14px 0 6px}
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+.sidebar{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;padding:20px 14px;background:#0a0e14;border-right:1px solid #202936}
+.brand{font-weight:800;font-size:16px;padding:4px 10px 18px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:#aeb8c7;padding:11px 12px}
+.nav button:hover{background:#121922;color:#fff}
+.nav button.active{background:#171e28;border-color:#2b3544;color:#fff}
+.nav svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.content{padding:28px;max-width:1100px;width:100%}
+.page-head{margin-bottom:18px}
+.page-head h1{font-size:24px}
+.page-head p{margin:6px 0 0}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;padding:16px}
+.filters label{margin:0 0 6px}
+.catalog{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+.template{display:flex;flex-direction:column;min-height:190px;gap:10px}
+.template p{flex:1;margin:0}
+.template button{width:100%;background:#f4f6fa;color:#090d13}
+.badge{display:inline-block;width:max-content;padding:4px 9px;border-radius:999px;background:#171e28;color:#aeb8c7;font-size:12px;font-weight:700}
+.thumb{position:relative;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#0d1219;border:1px solid #202936;flex:none}
+.thumb .bg{position:absolute;top:-24px;left:-24px;width:calc(100% + 48px);height:calc(100% + 48px);object-fit:cover;filter:blur(18px) brightness(.4)}
+.thumb .fg{position:relative;display:block;width:100%;height:100%;object-fit:contain}
+.thumb .ph{display:none}
+.thumb.noimg .ph{display:flex;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;padding:12px;color:#8d98a9;font-weight:700;font-size:13px}
+.stack{display:grid;gap:14px;max-width:720px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #202936}
+.row:last-child{border-bottom:0}
+.row>span:last-child{font-weight:700;text-align:right;word-break:break-word}
+details{border-bottom:1px solid #202936;padding:12px 0}
+details:last-child{border-bottom:0}
+summary{cursor:pointer;font-weight:700}
+details p{margin:10px 0 0}
+@media(max-width:900px){
+.catalog{grid-template-columns:1fr 1fr}
+.filters{grid-template-columns:1fr 1fr}
+.filters>div:first-child{grid-column:1/-1}
+}
+@media(max-width:760px){
+.app{grid-template-columns:1fr}
+.sidebar{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;padding:12px;border-right:0;border-bottom:1px solid #202936}
+.brand{padding:0 6px}
+.nav{flex-direction:row;order:3;width:100%;overflow-x:auto}
+.nav button{width:auto;white-space:nowrap}
+.content{padding:16px}
+}
+@media(max-width:500px){
+.catalog,.filters{grid-template-columns:1fr}
+}
+</style>
 </head>
 <body>
-    <header>
-        <h1>Catálogo de Plantillas de Photoshop - Real Sociedad</h1>
-        <p>Organiza y visualiza tus plantillas para Instagram.</p>
-    </header>
 
-    <main>
-        <!-- Controles de filtros y ordenación -->
-        <section class="controls">
-            <div class="filters">
-                <input type="text" id="search" placeholder="Buscar por nombre...">
-                <select id="type-filter">
-                    <option value="">Todos los tipos</option>
-                    <!-- Opciones se llenarán dinámicamente con JS -->
-                </select>
-                <select id="rating-filter">
-                    <option value="0">Valoración mínima: 0</option>
-                    <option value="1">1</option>
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                    <option value="4">4</option>
-                    <option value="5">5</option>
-                    <option value="6">6</option>
-                    <option value="7">7</option>
-                    <option value="8">8</option>
-                    <option value="9">9</option>
-                    <option value="10">10</option>
-                </select>
-            </div>
-            <div class="sorting">
-                <select id="sort">
-                    <option value="name-asc">Nombre (A-Z)</option>
-                    <option value="name-desc">Nombre (Z-A)</option>
-                    <option value="rating-desc">Valoración (Mayor a Menor)</option>
-                    <option value="rating-asc">Valoración (Menor a Mayor)</option>
-                    <option value="date-desc">Fecha (Más Reciente)</option>
-                    <option value="date-asc">Fecha (Más Antigua)</option>
-                    <option value="type-asc">Tipo (A-Z)</option>
-                    <option value="random">Aleatorio</option>
-                </select>
-            </div>
-            <div class="counter">
-                <span id="visible-count">0</span> plantillas visibles
-            </div>
-        </section>
+<div class="app">
+<aside class="sidebar">
+<div class="brand">▣ Marcador</div>
+<nav class="nav">
+<button data-view="plantillas" class="active">
+<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+Plantillas
+</button>
+</nav>
+</aside>
 
-        <!-- Grid de tarjetas -->
-        <section class="grid" id="grid">
-            <!-- Las tarjetas se renderizarán aquí dinámicamente -->
-        </section>
-    </main>
+<main class="content">
 
-    <!-- Modal para detalles -->
-    <div id="modal" class="modal">
-        <div class="modal-content">
-            <span class="close">&times;</span>
-            <div id="modal-details">
-                <!-- Detalles se llenarán aquí dinámicamente -->
-            </div>
-        </div>
-    </div>
+<section id="view-plantillas" class="view">
+<div class="page-head">
+<h1>Plantillas</h1>
+<p class="muted">Explora el catálogo y abre la plantilla que necesites.</p>
+</div>
 
-    <script>
-        // app.js incrustado - Lógica principal para la aplicación de plantillas
+<div class="card filters">
+<div>
+<label for="fSearch">Buscar</label>
+<input id="fSearch" type="search" placeholder="Buscar por nombre o descripción…">
+</div>
+<div>
+<label for="fType">Tipo</label>
+<select id="fType"><option value="">Todos</option></select>
+</div>
+<div>
+<label for="fSort">Ordenar</label>
+<select id="fSort">
+<option value="az">Nombre (A–Z)</option>
+<option value="za">Nombre (Z–A)</option>
+</select>
+</div>
+</div>
 
-        // JSON incrustado directamente (en lugar de fetch externo)
-        const plantillasData = [
-            {
-                "id": 1,
-                "nombre": "Porra historias liga",
-                "tipo": "historias",
-                "fecha": "2026-02-07",
-                "valoracion": 9,
-                "ruta_psd": "plantilla/historia/noticia",
-                "imagen_preview": "plantillas/Historia porra elche real sociedad.png",
-                "notas": "plantilla para porras de la liga pra historia"
-            },
-            {
-                "id": 2,
-                "nombre": "Resultado Victoria",
-                "tipo": "Resultado",
-                "fecha": "2023-08-21",
-                "valoracion": 9,
-                "ruta_psd": "files/resultado_victoria.psd",
-                "imagen_preview": "images/resultado_victoria.jpg"
-            },
-            {
-                "id": 3,
-                "nombre": "Fichaje Nuevo Jugador",
-                "tipo": "Fichaje",
-                "fecha": "2023-07-15",
-                "valoracion": 7,
-                "ruta_psd": "files/fichaje_nuevo.psd",
-                "imagen_preview": "images/fichaje_nuevo.jpg",
-                "notas": "Incluye placeholders para foto y datos."
-            },
-            {
-                "id": 4,
-                "nombre": "Alineación Titular",
-                "tipo": "Alineación",
-                "fecha": "2023-08-25",
-                "valoracion": 10,
-                "ruta_psd": "files/alineacion_titular.psd",
-                "imagen_preview": "images/alineacion_titular.jpg"
-            },
-            {
-                "id": 5,
-                "nombre": "Estadísticas Temporada",
-                "tipo": "Estadística",
-                "fecha": "2023-12-01",
-                "valoracion": 6,
-                "ruta_psd": "files/estadisticas_temporada.psd",
-                "imagen_preview": "images/estadisticas_temporada.jpg",
-                "notas": "Editable para diferentes métricas."
-            },
-            {
-                "id": 6,
-                "nombre": "Previa Clásico",
-                "tipo": "Previa",
-                "fecha": "2023-10-10",
-                "valoracion": 9,
-                "ruta_psd": "files/previa_clasico.psd",
-                "imagen_preview": "images/previa_clasico.jpg"
-            },
-            {
-                "id": 7,
-                "nombre": "Resultado Empate",
-                "tipo": "Resultado",
-                "fecha": "2023-09-05",
-                "valoracion": 7,
-                "ruta_psd": "files/resultado_empate.psd",
-                "imagen_preview": "images/resultado_empate.jpg"
-            },
-            {
-                "id": 8,
-                "nombre": "Fichaje Juvenil",
-                "tipo": "Fichaje",
-                "fecha": "2023-06-20",
-                "valoracion": 8,
-                "ruta_psd": "files/fichaje_juvenil.psd",
-                "imagen_preview": "images/fichaje_juvenil.jpg"
-            },
-            {
-                "id": 9,
-                "nombre": "Alineación Suplentes",
-                "tipo": "Alineación",
-                "fecha": "2023-11-15",
-                "valoracion": 5,
-                "ruta_psd": "files/alineacion_suplentes.psd",
-                "imagen_preview": "images/alineacion_suplentes.jpg",
-                "notas": "Versión simplificada."
-            },
-            {
-                "id": 10,
-                "nombre": "Estadísticas Jugador",
-                "tipo": "Estadística",
-                "fecha": "2023-08-30",
-                "valoracion": 9,
-                "ruta_psd": "files/estadisticas_jugador.psd",
-                "imagen_preview": "images/estadisticas_jugador.jpg"
-            }
-        ];
+<div id="templates" class="catalog"></div>
+</section>
 
-        // Variables globales
-        let plantillas = [];
-        let filteredPlantillas = [];
+</main>
+</div>
 
-        // Función para cargar el JSON (ahora usa la variable incrustada)
-        function loadPlantillas() {
-            plantillas = plantillasData;
-            filteredPlantillas = [...plantillas];
-            populateTypeFilter(); // Llenar opciones de tipo dinámicamente
-            renderGrid();
-        }
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
 
-        // Función para poblar el filtro de tipos
-        function populateTypeFilter() {
-            const types = [...new Set(plantillas.map(p => p.tipo))].sort();
-            const select = document.getElementById('type-filter');
-            types.forEach(type => {
-                const option = document.createElement('option');
-                option.value = type;
-                option.textContent = type;
-                select.appendChild(option);
-            });
-        }
+// Catálogo estático: edita aquí nombres, descripciones, tipos y rutas.
+// La miniatura se busca junto a la plantilla con el mismo nombre (.png).
+const templates=[
+{nombre:"Noticia historia",descripcion:"Plantilla de noticia en formato historia.",tipo:"Noticias",ruta:"/plantillas/noticiahistoria/noticiahistoria.html"},
+{nombre:"Noticia Fabrizio",descripcion:"Plantilla de noticia estilo Fabrizio Romano.",tipo:"Noticias",ruta:"/plantillas/noticiaFBR/noticiaFBR.html"},
+{nombre:"Declaración Fabrizio",descripcion:"Plantilla de declaraciones estilo Fabrizio Romano.",tipo:"Declaraciones",ruta:"/plantillas/declaracionesFBR/declaracionesFBR.html"},
+{nombre:"Carrusel FotMob",descripcion:"Carrusel de perfil de jugador estilo FotMob.",tipo:"Jugadores",ruta:"/plantillas/carruselfutmob/carruselfutmob.html"}
+];
 
-        // Función para renderizar el grid de tarjetas
-        function renderGrid() {
-            const grid = document.getElementById('grid');
-            grid.innerHTML = '';
-            filteredPlantillas.forEach(plantilla => {
-                const card = document.createElement('div');
-                card.className = 'card';
-                card.onclick = () => openModal(plantilla);
-                card.innerHTML = `
-                    <img src="${plantilla.imagen_preview}" alt="${plantilla.nombre}">
-                    <div class="card-content">
-                        <h3>${plantilla.nombre}</h3>
-                        <p><strong>Tipo:</strong> ${plantilla.tipo}</p>
-                        <p class="rating">${generateStars(plantilla.valoracion)}</p>
-                    </div>
-                `;
-                grid.appendChild(card);
-            });
-            updateCounter();
-        }
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const norm=s=>String(s??"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 
-        // Función para generar estrellas de valoración
-        function generateStars(rating) {
-            let stars = '';
-            for (let i = 1; i <= 10; i++) {
-                stars += i <= rating ? '★' : '☆';
-            }
-            return stars;
-        }
+function showView(v){
+document.querySelectorAll(".view").forEach(s=>s.classList.toggle("hidden",s.id!=="view-"+v));
+document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===v));
+window.scrollTo(0,0);
+}
+document.querySelectorAll(".nav button").forEach(b=>{b.onclick=()=>showView(b.dataset.view)});
 
-        // Función para actualizar el contador
-        function updateCounter() {
-            document.getElementById('visible-count').textContent = filteredPlantillas.length;
-        }
+function renderCatalog(){
+const box=$("templates");
+const q=norm($("fSearch").value.trim());
+const type=$("fType").value;
+const sort=$("fSort").value;
 
-        // Función para abrir el modal
-        function openModal(plantilla) {
-            const modal = document.getElementById('modal');
-            const details = document.getElementById('modal-details');
-            details.innerHTML = `
-                <img src="${plantilla.imagen_preview}" alt="${plantilla.nombre}">
-                <h2>${plantilla.nombre}</h2>
-                <p><strong>Fecha:</strong> ${plantilla.fecha}</p>
-                <p><strong>Tipo:</strong> ${plantilla.tipo}</p>
-                <p><strong>Valoración:</strong> ${generateStars(plantilla.valoracion)} (${plantilla.valoracion}/10)</p>
-                <p><strong>Ruta PSD:</strong> <a href="${plantilla.ruta_psd}" target="_blank">${plantilla.ruta_psd}</a></p>
-                ${plantilla.notas ? `<p><strong>Notas:</strong> ${plantilla.notas}</p>` : ''}
-            `;
-            modal.style.display = 'block';
-        }
+const list=templates.filter(t=>{
+if(type&&t.tipo!==type)return false;
+if(!q)return true;
+return norm(t.nombre).includes(q)||norm(t.descripcion).includes(q);
+});
+list.sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
+if(sort==="za")list.reverse();
 
-        // Función para cerrar el modal
-        function closeModal() {
-            document.getElementById('modal').style.display = 'none';
-        }
+if(!list.length){
+box.innerHTML='<div class="empty" style="grid-column:1/-1">No hay plantillas que coincidan con tu búsqueda.</div>';
+return;
+}
 
-        // Función para aplicar filtros
-        function applyFilters() {
-            const search = document.getElementById('search').value.toLowerCase();
-            const type = document.getElementById('type-filter').value;
-            const minRating = parseInt(document.getElementById('rating-filter').value);
+box.innerHTML=list.map(t=>{
+const base=t.ruta.replace(/\.html$/i,"");
+return `
+<div class="card template">
+<div class="thumb" data-base="${esc(base)}" data-alt="${esc(t.nombre)}"><span class="ph">Imagen no disponible</span></div>
+<span class="badge">${esc(t.tipo)}</span>
+<h3>${esc(t.nombre)}</h3>
+<p class="muted">${esc(t.descripcion)}</p>
+<button data-ruta="${esc(t.ruta)}">Abrir plantilla</button>
+</div>`;
+}).join("");
 
-            filteredPlantillas = plantillas.filter(p =>
-                p.nombre.toLowerCase().includes(search) &&
-                (type === '' || p.tipo === type) &&
-                p.valoracion >= minRating
-            );
-            renderGrid();
-        }
+box.querySelectorAll(".thumb").forEach(th=>{
+const base=th.dataset.base,alt=th.dataset.alt||"";
+const exts=[".png",".PNG"];
+const tryNext=i=>{
+if(i>=exts.length){th.classList.add("noimg");return;}
+const src=base+exts[i];
+const probe=new Image();
+probe.onload=()=>th.insertAdjacentHTML("afterbegin",`<img class="bg" src="${esc(src)}" alt=""><img class="fg" src="${esc(src)}" alt="${esc(alt)}">`);
+probe.onerror=()=>tryNext(i+1);
+probe.src=src;
+};
+tryNext(0);
+});
 
-        // Función para aplicar ordenación
-        function applySorting() {
-            const sortValue = document.getElementById('sort').value;
-            filteredPlantillas.sort((a, b) => {
-                switch (sortValue) {
-                    case 'name-asc': return a.nombre.localeCompare(b.nombre);
-                    case 'name-desc': return b.nombre.localeCompare(a.nombre);
-                    case 'rating-desc': return b.valoracion - a.valoracion;
-                    case 'rating-asc': return a.valoracion - b.valoracion;
-                    case 'date-desc': return new Date(b.fecha) - new Date(a.fecha);
-                    case 'date-asc': return new Date(a.fecha) - new Date(b.fecha);
-                    case 'type-asc': return a.tipo.localeCompare(b.tipo);
-                    case 'random': return Math.random() - 0.5;
-                    default: return 0;
-                }
-            });
-            renderGrid();
-        }
+box.querySelectorAll("[data-ruta]").forEach(b=>{
+b.onclick=()=>{location.href=b.dataset.ruta};
+});
+}
 
-        // Event listeners
-        document.addEventListener('DOMContentLoaded', loadPlantillas);
-        document.getElementById('search').addEventListener('input', applyFilters);
-        document.getElementById('type-filter').addEventListener('change', applyFilters);
-        document.getElementById('rating-filter').addEventListener('change', applyFilters);
-        document.getElementById('sort').addEventListener('change', applySorting);
-        document.querySelector('.close').addEventListener('click', closeModal);
-        window.addEventListener('click', (e) => {
-            if (e.target === document.getElementById('modal')) closeModal();
-        });
-    </script>
+const types=[...new Set(templates.map(t=>t.tipo))].sort((a,b)=>a.localeCompare(b,"es"));
+$("fType").innerHTML='<option value="">Todos</option>'+types.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join("");
+["fSearch","fType","fSort"].forEach(id=>$(id).addEventListener("input",renderCatalog));
+
+renderCatalog();
+})();
+</script>
 </body>
 </html>
