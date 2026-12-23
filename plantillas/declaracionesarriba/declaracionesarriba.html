@@ -28,11 +28,13 @@ textarea,input[type=file]{width:100%;background:#1a2029;color:#eef2f6;border:1px
 #adv[hidden]{display:none}
 #key{justify-self:center;background:none;border:0;color:#3a4254;font-size:11px;padding:10px 20px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 label[hidden]{display:none}
+#stage{position:relative}
+#ov{position:absolute;inset:0;height:100%;pointer-events:none;border-color:transparent}
 </style>
 </head>
 <body>
 <main>
-<canvas id="cv" width="2000" height="2500"></canvas>
+<div id="stage"><canvas id="cv" width="2000" height="2500"></canvas><canvas id="ov" width="800" height="1000" aria-hidden="true"></canvas></div>
 <div id="st"></div>
 <div id="warn" role="status" hidden></div>
 <div class="r"><button class="b" id="edit" hidden>Editar recorte</button><button class="b" id="orig" hidden>Restaurar original</button></div>
@@ -49,7 +51,7 @@ HE'S A *COMPLETE* STRIKER</textarea></label>
 <div class="g" id="sl"></div>
 <div class="r"><button type="button" class="b" id="copy">Copiar ajustes</button></div>
 <textarea id="out" rows="6" readonly hidden aria-label="Ajustes actuales"></textarea>
-<label><span><input type="checkbox" id="patch" checked> Fuente DEMO: dibujar a mano tildes, apóstrofes y signos</span></label>
+<label><span><input type="checkbox" id="patch" checked> Dibujar a mano las tildes y signos que falten en la fuente de prueba</span></label>
 </div>
 <button type="button" id="key">1909</button>
 </main>
@@ -70,11 +72,15 @@ const $=id=>document.getElementById(id),W=2000,H=2500;
 const cv=$('cv'),c=cv.getContext('2d');
 const mk=()=>Object.assign(document.createElement('canvas'),{width:W,height:H});
 const tc=mk(),t=tc.getContext('2d');
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+// Lienzos reutilizados: crear uno nuevo en cada redibujado agota la memoria de Safari
+const pool=[],brushCv=document.createElement('canvas');
+function reuse(el,w,h){el.width=w;el.height=h;return el;}
 let bg=null,cut=null,job=0,lib=null;
 
-const SL={ch:['Tamaño de texto',150,450,330],wd:['Ancho del texto',800,2200,1640],ty:['Altura del texto',0,2200,170],
-gap:['Distancia entre líneas',0,200,50],tilt:['Pendiente',-10,10,-3.2],fade:['Fundido final',0,100,0],
-qb:['Movimiento de las “ ”',0,200,50],qa:['Dirección del movimiento',-90,90,-7],qs:['Tamaño de las “ ”',50,200,100],uy:['Altura del subrayado (− sube)',-30,30,-5],ud:['Distorsión del subrayado',0,100,65],mv:['Subir o bajar el texto ↕',-200,1200,0],us:['Tamaño del subrayado',30,250,100],gc:['Cantidad de granulado',0,100,30],go:['Opacidad del granulado',0,100,11],zoom:['Zoom foto',50,300,100],
+const SL={ch:['Tamaño de texto',150,450,336],wd:['Ancho del texto',800,2200,1630],ty:['Altura del texto',0,2200,167],
+gap:['Distancia entre líneas',0,200,32],tilt:['Pendiente',-10,10,-3.1],fade:['Fundido final',0,100,0],
+qb:['Movimiento de las “ ”',0,200,50],qa:['Dirección del movimiento',-90,90,-7],qs:['Tamaño de las “ ”',50,200,100],uy:['Altura del subrayado (− sube)',-30,30,-3],ud:['Distorsión del subrayado',0,100,45],mv:['Subir o bajar el texto ↕',-200,1200,0],us:['Tamaño del subrayado',30,250,75],gc:['Cantidad de granulado',0,100,30],go:['Opacidad del granulado',0,100,11],zoom:['Zoom foto',50,300,100],
 px:['Foto ↔',-1000,1000,0],py:['Foto ↕',-1200,1200,0],dk:['Oscurecer arriba',0,100,60]};
 for(const [k,[n,a,b,v]] of Object.entries(SL))
   $('sl').insertAdjacentHTML('beforeend',`<label>${n}<input type="range" step="${k==='tilt'?0.1:1}" id="${k}" min="${a}" max="${b}" value="${v}"></label>`);
@@ -82,21 +88,32 @@ for(const k of ['ch','us','gap','mv'])$('basic').append($(k).parentElement);
 const v=k=>+$(k).value;
 
 /* ---------- Fuente ---------- */
-async function font(src){ const f=new FontFace('Procerus',src); await f.load(); document.fonts.add(f); draw(); }
-font('url(fonts/Fontspring-DEMO-procerus-400-regular.woff2)').catch(()=>{$('st').textContent='No encuentro la fuente en fonts/.';});
+// Principal: Sharp Grotesk. Si no carga, Procerus (que también cubre los signos que le falten)
+let SHARP=true;
+async function font(name,file){const f=new FontFace(name,`url(fonts/${file})`);await f.load();document.fonts.add(f);}
+Promise.allSettled([font('RsoMain','SharpGroteskPETrialBlack-07-BF646589dfe1e08.woff2'),font('RsoBackup','Fontspring-DEMO-procerus-400-regular.woff2')]).then(([main,back])=>{
+  if(main.status==='rejected'){
+    SHARP=false; // valores propios de Procerus
+    for(const [k,n] of Object.entries({ch:330,wd:1640,ty:170,gap:50,tilt:-3.2,us:100,ud:65,uy:-5}))$(k).value=n;
+    $('st').textContent=back.status==='rejected'?'No encuentro ninguna fuente en fonts/.':'No encuentro Sharp Grotesk en fonts/: uso Procerus.';
+  }
+  draw();
+});
 
 /* ---------- Glifos ---------- */
-const FAM="Procerus, Impact, 'Arial Narrow', sans-serif";
+const FAM="RsoMain, RsoBackup, Impact, 'Arial Narrow', sans-serif";
 function glyph(x,ch,px,base,cap,size){
-  const patch=$('patch').checked, u=cap/100;
-  const bar=(a,y,w,h,s=0)=>{x.beginPath();x.moveTo(a+s,y);x.lineTo(a+w+s,y);x.lineTo(a+w,y+h);x.lineTo(a,y+h);x.fill();};
+  const patch=$('patch').checked, u=cap/100, t_=SHARP?1.3:1; // grosor de los signos dibujados
+  const bar=(a,y,w,h,s=0)=>{w*=t_;x.beginPath();x.moveTo(a+s,y);x.lineTo(a+w+s,y);x.lineTo(a+w,y+h);x.lineTo(a,y+h);x.fill();};
   const top=base-cap;
   if(patch){
-    if(ch==="'"||ch==='’'){bar(px+2*u,top,7*u,24*u,2*u);return 13*u;}
-    if(ch==='"'){bar(px+2*u,top,7*u,24*u);bar(px+13*u,top,7*u,24*u);return 23*u;}
+    if(ch==="'"||ch==='’'){bar(px+2*u,top,7*u,24*u,SHARP?0:2*u);return (4+9*t_)*u;}
+    if(SHARP&&ch===','){bar(px+2*u,base-13*u,9*u,13*u);bar(px+2*u,base,6*u,10*u,4*u);return 15*u;}
+    if(SHARP&&ch===':'){bar(px+2*u,base-13*u,9*u,13*u);bar(px+2*u,base-58*u,9*u,13*u);return 15*u;}
+    if(ch==='"'){bar(px+2*u,top,7*u,24*u);bar(px+13*u,top,7*u,24*u);return 30*u;}
     if(ch==='-'){bar(px+2*u,base-52*u,18*u,10*u);return 23*u;}
-    if(ch==='!'||ch==='¡'){const inv=ch==='¡';bar(px+2*u,inv?top+22*u:top,10*u,78*u);bar(px+2*u,inv?top:base-14*u,10*u,14*u);return 15*u;}
-    if(ch==='4'){x.save();x.font=`700 ${cap*1.39}px Oswald, Impact, sans-serif`;x.fillText(ch,px,base);const w=x.measureText(ch).width;x.restore();return w;}
+    if(ch==='!'||ch==='¡'){const inv=ch==='¡';bar(px+2*u,inv?top+22*u:top,10*u,78*u);bar(px+2*u,inv?top:base-14*u,10*u,14*u);return 18*u;}
+    if('%€&$#+=/()@'.includes(ch)||(ch==='4'&&!SHARP)){x.save();x.font=`700 ${cap*1.39}px Oswald, Impact, sans-serif`;x.translate(px,base);x.scale(.55,1);x.fillText(ch,0,0);const w=x.measureText(ch).width*.55;x.restore();return w;}
     if(ch==='¿'){const w=x.measureText('?').width;x.save();x.translate(px+w,base-cap);x.rotate(Math.PI);x.fillText('?',0,0);x.restore();return w;}
     const d=ch.normalize('NFD');
     if(d.length>1){
@@ -133,7 +150,7 @@ function grain(k){
 }
 function brushLine({x:dest,marks,base},cap){
   if(!marks.length)return;
-  const x=Object.assign(document.createElement('canvas'),{width:dest.canvas.width,height:dest.canvas.height}).getContext('2d');
+  const x=reuse(brushCv,dest.canvas.width,dest.canvas.height).getContext('2d');
   const d=v('ud')/100;
   const up=cap*v('uy')/100;
   x.globalCompositeOperation='source-over'; x.fillStyle='#24407D';
@@ -168,7 +185,7 @@ function measure(text,cap){
 function fit(){
   const want=v('ch'), wd=v('wd'), locked=$('lock').checked;
   // Estiramiento horizontal de referencia: la línea larga del diseño ocupa todo el ancho
-  const k=wd/measure("HE'S A COMPLETE STRIKER",330), limit=wd/k/(locked?1:.9);
+  const k=wd/measure("HE'S A COMPLETE STRIKER",SHARP?336:330), limit=wd/k/(locked?1:.9);
   const paras=parse().filter(l=>l.length), maxH=2*want+v('gap');
   let cap=want, lines, widest, tall;
   for(;;){
@@ -202,9 +219,9 @@ function drawText(){
   const {cap,lines:texts,k,off}=fit();
   t.font=`100px ${FAM}`;
   const size=100*cap/(t.measureText('H').actualBoundingBoxAscent||70);
-  const lines=texts.map(line=>{
+  const lines=texts.map((line,n)=>{
     const src=line.toUpperCase();
-    const l=mk(); l.width=6000; l.height=Math.ceil(cap*2);
+    const l=reuse(pool[n]||(pool[n]=document.createElement('canvas')),Math.ceil(measure(line,cap))+60,Math.ceil(cap*2));
     const x=l.getContext('2d'); x.font=`${size}px ${FAM}`; x.fillStyle='#fff';
     const base=cap*1.25, marks=[]; let px=10, start=null;
     for(const ch of src){
@@ -240,7 +257,7 @@ function quote(path,ax,ay,dx=0,dy=0){
   q.globalCompositeOperation='lighter'; q.globalAlpha=1/N; q.fillStyle='#000';
   for(let i=0;i<N;i++){
     const d=N>1?(i/(N-1)-.5)*len:0;
-    q.setTransform(1,0,0,1,ax+d*Math.cos(ang),ay+v('ty')-170+d*Math.sin(ang));
+    q.setTransform(1,0,0,1,ax+d*Math.cos(ang),ay+v('ty')-167+d*Math.sin(ang));
     q.scale(s,s); q.translate(dx-ax,dy-ay); q.fill(path);
   }
   q.restore();
@@ -250,13 +267,37 @@ function quote(path,ax,ay,dx=0,dy=0){
 }
 
 /* ---------- Composición ---------- */
-function photo(img){
+function photo(img,mirror){
   const k=Math.max(W/img.width,H/img.height)*v('zoom')/100,w=img.width*k,h=img.height*k;
-  c.drawImage(img,(W-w)/2+v('px'),(H-h)/2+v('py'),w,h);
+  const x0=(W-w)/2+v('px'),y0=(H-h)/2+v('py');
+  if(!mirror){c.drawImage(img,x0,y0,w,h);return;}
+  // Copias en espejo en los huecos: la de arriba va volteada en vertical, como continuación
+  for(let j=Math.floor(-y0/h);j<=Math.floor((H-y0)/h);j++)
+    for(let i=Math.floor(-x0/w);i<=Math.floor((W-x0)/w);i++){
+      c.save(); c.translate(x0+i*w+(i&1?w:0),y0+j*h+(j&1?h:0)); c.scale(i&1?-1:1,j&1?-1:1);
+      c.drawImage(img,0,0,w+1,h+1); c.restore();
+    }
+}
+// Marco de transformación: va en otro lienzo, así nunca sale en el PNG
+const ov=$('ov'),o=ov.getContext('2d');
+function corners(){
+  const k=Math.max(W/bg.width,H/bg.height)*v('zoom')/100,w=bg.width*k,h=bg.height*k;
+  const x=(W-w)/2+v('px'),y=(H-h)/2+v('py'), in_=(n,max)=>Math.max(30,Math.min(max-30,n));
+  return [[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(([a,b])=>[in_(a,W),in_(b,H)]);
+}
+function guides(){
+  o.setTransform(1,0,0,1,0,0); o.clearRect(0,0,800,1000);
+  if(!bg)return;
+  o.scale(.4,.4);
+  const P=corners();
+  o.beginPath(); P.forEach(([x,y],i)=>i?o.lineTo(x,y):o.moveTo(x,y)); o.closePath();
+  o.lineWidth=12; o.strokeStyle='#4a9eff'; o.stroke(); o.lineWidth=4; o.strokeStyle='#fff'; o.stroke();
+  for(const [x,y] of P){o.fillStyle='#fff';o.fillRect(x-28,y-28,56,56);o.lineWidth=8;o.strokeStyle='#4a9eff';o.strokeRect(x-28,y-28,56,56);}
 }
 function draw(){
+  guides();
   c.fillStyle='#04060a'; c.fillRect(0,0,W,H);
-  if(bg)photo(bg);
+  if(bg)photo(bg,true);
   const g=c.createLinearGradient(0,0,0,1400),a=v('dk')/100;
   g.addColorStop(0,`rgba(0,0,0,${a})`); g.addColorStop(.6,`rgba(0,0,0,${a*.8})`); g.addColorStop(1,'rgba(0,0,0,0)');
   c.fillStyle=g; c.fillRect(0,0,W,1400);
@@ -272,7 +313,7 @@ document.addEventListener('input',e=>{if(e.target.type!=='file'&&!e.target.close
 /* ---------- Carga y recorte (con retoque) ---------- */
 const load=f=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(f);});
 const cc=$('cc'),x=cc.getContext('2d');
-$('eng').value=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.maxTouchPoints>1?'rmbg_q8':'rmbg';
+$('eng').value=IOS?'isnet_quint8':'rmbg';
 let M=null,tf=null,rm=null,tool=1,undo=[],prev=null;
 const say=m=>{$('st').textContent=$('cs').textContent=m;};
 async function imgly(blob,model){
@@ -308,7 +349,7 @@ function paint(){
 async function segment(){
   if(!bg)return;
   const id=++job; M=null;
-  const k=Math.min(1,2800/Math.max(bg.width,bg.height));
+  const k=Math.min(1,(IOS?1600:2800)/Math.max(bg.width,bg.height));
   cc.width=Math.round(bg.width*k); cc.height=Math.round(bg.height*k);
   x.drawImage(bg,0,0,cc.width,cc.height);
   const out=x.getImageData(0,0,cc.width,cc.height);
@@ -318,7 +359,7 @@ async function segment(){
     let base;
     if(e.startsWith('rmbg')){
       try{base=await rmbg(blob,e==='rmbg'?'fp32':'q8');}
-      catch(err){console.warn(err);base=await imgly(blob,'isnet');}
+      catch(err){console.warn(err);base=await imgly(blob,IOS?'isnet_quint8':'isnet');}
     } else base=await imgly(blob,e);
     if(id!==job)return;
     const alpha=new Uint8Array(base.length);
@@ -330,7 +371,10 @@ const open=()=>{$('cm').hidden=false;prev=M&&{edit:M.edit.slice(),th:$('th').val
 const shut=()=>{$('cm').hidden=true;say('');};
 $('bg').onchange=async e=>{
   const f=e.target.files[0]; if(!f)return;
-  bg=await load(f); cut=null; $('edit').hidden=false; $('orig').hidden=true;
+  const im=await load(f), m=Math.min(1,(IOS?2000:3200)/Math.max(im.width,im.height));
+  bg=reuse(document.createElement('canvas'),Math.round(im.width*m),Math.round(im.height*m));
+  bg.getContext('2d').drawImage(im,0,0,bg.width,bg.height); URL.revokeObjectURL(im.src); cut=null;
+  $('zoom').value=100; $('px').value=0; $('py').value=0; $('edit').hidden=false; $('orig').hidden=true;
   $('th').value=0; $('hd').value=10; draw(); open(); segment();
 };
 $('eng').onchange=segment;
@@ -366,11 +410,19 @@ cc.onpointermove=e=>{if(M&&cc.hasPointerCapture(e.pointerId))brush(e);};
 
 /* ---------- Arrastrar y pellizcar la foto ---------- */
 const pts=new Map();
-cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);};
+let scaling=null;
+const at=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];};
+const fromCenter=([x,y])=>Math.hypot(x-W/2-v('px'),y-H/2-v('py'))||1;
+cv.onpointerdown=e=>{
+  cv.setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]);
+  const p=at(e);
+  scaling=bg&&pts.size===1&&corners().some(([x,y])=>Math.hypot(p[0]-x,p[1]-y)<130)?{d:fromCenter(p),z:v('zoom')}:null;
+};
 cv.onpointermove=e=>{
   const p=pts.get(e.pointerId); if(!p)return;
-  const k=W/cv.clientWidth, o=[...pts].find(([id])=>id!==e.pointerId)?.[1];
-  if(o){const d=Math.hypot(p[0]-o[0],p[1]-o[1]);if(d)$('zoom').value=v('zoom')*Math.hypot(e.clientX-o[0],e.clientY-o[1])/d;}
+  const k=W/cv.clientWidth, other=[...pts].find(([id])=>id!==e.pointerId)?.[1];
+  if(scaling)$('zoom').value=scaling.z*fromCenter(at(e))/scaling.d;
+  else if(other){const d=Math.hypot(p[0]-other[0],p[1]-other[1]);if(d)$('zoom').value=v('zoom')*Math.hypot(e.clientX-other[0],e.clientY-other[1])/d;}
   else{$('px').value=v('px')+(e.clientX-p[0])*k;$('py').value=v('py')+(e.clientY-p[1])*k;}
   pts.set(e.pointerId,[e.clientX,e.clientY]); redraw();
 };
