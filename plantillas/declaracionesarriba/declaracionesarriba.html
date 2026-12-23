@@ -90,12 +90,12 @@ const v=k=>+$(k).value;
 /* ---------- Fuente ---------- */
 // Principal: Sharp Grotesk. Si no carga, Procerus (que también cubre los signos que le falten)
 let SHARP=true;
-async function font(name,file){const f=new FontFace(name,`url(fonts/${file})`);await f.load();document.fonts.add(f);}
+async function font(name,file){const f=new FontFace(name,`url(/fonts/${file}), url(https://1909rso.github.io/fonts/${file})`);await f.load();document.fonts.add(f);}
 Promise.allSettled([font('RsoMain','SharpGroteskPETrialBlack-07-BF646589dfe1e08.woff2'),font('RsoBackup','Fontspring-DEMO-procerus-400-regular.woff2')]).then(([main,back])=>{
   if(main.status==='rejected'){
     SHARP=false; // valores propios de Procerus
     for(const [k,n] of Object.entries({ch:330,wd:1640,ty:170,gap:50,tilt:-3.2,us:100,ud:65,uy:-5}))$(k).value=n;
-    $('st').textContent=back.status==='rejected'?'No encuentro ninguna fuente en fonts/.':'No encuentro Sharp Grotesk en fonts/: uso Procerus.';
+    $('st').textContent=back.status==='rejected'?'No encuentro ninguna fuente en /fonts/.':'No encuentro Sharp Grotesk en /fonts/: uso Procerus.';
   }
   draw();
 });
