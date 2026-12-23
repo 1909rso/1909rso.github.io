@@ -27,6 +27,7 @@ textarea,input[type=file]{width:100%;background:#1a2029;color:#eef2f6;border:1px
 #adv{display:grid;gap:10px}
 #adv[hidden]{display:none}
 #key{justify-self:center;background:none;border:0;color:#3a4254;font-size:11px;padding:10px 20px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+label[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -73,11 +74,11 @@ let bg=null,cut=null,job=0,lib=null;
 
 const SL={ch:['Tamaño de texto',150,450,330],wd:['Ancho del texto',800,2200,1640],ty:['Altura del texto',0,2200,170],
 gap:['Distancia entre líneas',0,200,50],tilt:['Pendiente',-10,10,-3.2],fade:['Fundido final',0,100,0],
-qb:['Movimiento de las “ ”',0,200,50],qa:['Dirección del movimiento',-90,90,-7],qs:['Tamaño de las “ ”',50,200,100],uy:['Altura del subrayado (− sube)',-30,30,-5],ud:['Distorsión del subrayado',0,100,65],us:['Tamaño del subrayado',30,250,100],gc:['Cantidad de granulado',0,100,30],go:['Opacidad del granulado',0,100,11],zoom:['Zoom foto',50,300,100],
+qb:['Movimiento de las “ ”',0,200,50],qa:['Dirección del movimiento',-90,90,-7],qs:['Tamaño de las “ ”',50,200,100],uy:['Altura del subrayado (− sube)',-30,30,-5],ud:['Distorsión del subrayado',0,100,65],mv:['Subir o bajar el texto ↕',-200,1200,0],us:['Tamaño del subrayado',30,250,100],gc:['Cantidad de granulado',0,100,30],go:['Opacidad del granulado',0,100,11],zoom:['Zoom foto',50,300,100],
 px:['Foto ↔',-1000,1000,0],py:['Foto ↕',-1200,1200,0],dk:['Oscurecer arriba',0,100,60]};
 for(const [k,[n,a,b,v]] of Object.entries(SL))
   $('sl').insertAdjacentHTML('beforeend',`<label>${n}<input type="range" step="${k==='tilt'?0.1:1}" id="${k}" min="${a}" max="${b}" value="${v}"></label>`);
-for(const k of ['ch','us','gap'])$('basic').append($(k).parentElement);
+for(const k of ['ch','us','gap','mv'])$('basic').append($(k).parentElement);
 const v=k=>+$(k).value;
 
 /* ---------- Fuente ---------- */
@@ -191,11 +192,14 @@ function fit(){
   const out=tall||widest>limit+1;
   if(out)msg.push(locked?'Tamaño bloqueado: el texto no entra en su espacio.':'El texto es demasiado largo, acórtalo.');
   $('warn').textContent=msg.length?'⚠️ '+msg.join(' '):''; $('warn').hidden=!msg.length;
-  return {cap,lines,k:locked||!widest?k:Math.min(k,wd/widest)};
+  // La barra de mover solo aparece cuando el texto largo se ha empequeñecido
+  const small=cap<want;
+  $('mv').parentElement.hidden=!small;
+  return {cap,lines,off:small?v('mv'):0,k:locked||!widest?k:Math.min(k,wd/widest)};
 }
 
 function drawText(){
-  const {cap,lines:texts,k}=fit();
+  const {cap,lines:texts,k,off}=fit();
   t.font=`100px ${FAM}`;
   const size=100*cap/(t.measureText('H').actualBoundingBoxAscent||70);
   const lines=texts.map(line=>{
@@ -212,7 +216,7 @@ function drawText(){
   if(!lines.length)return;
   t.clearRect(0,0,W,H);
   lines.forEach(o=>brushLine(o,cap));
-  lines.forEach((o,i)=>{const w=o.w*k;t.drawImage(o.l,0,0,o.w,o.l.height,(W-w)/2,v('ty')+i*(cap+v('gap'))-cap*.25,w,o.l.height);});
+  lines.forEach((o,i)=>{const w=o.w*k;t.drawImage(o.l,0,0,o.w,o.l.height,(W-w)/2,v('ty')+off+i*(cap+v('gap'))-cap*.25,w,o.l.height);});
   if(v('fade')){
     const end=(W+v('wd'))/2, g=t.createLinearGradient(end-260,0,end,0);
     g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,`rgba(0,0,0,${v('fade')/100})`);
