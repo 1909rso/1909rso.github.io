@@ -199,6 +199,22 @@ function outlined(im){
   }
   cache.set(im,c);return c;
 }
+// escudo en modo color: 172 de tamaño, reducido solo lo justo si algún píxel pisa el triángulo
+const fits=new WeakMap();
+function crest(im,cx,bx){
+  if(!im)return;const key=cx+'';let m=fits.get(im)||{};
+  if(!m[key]){
+    let k=Math.min(172/im.width,172/im.height);
+    const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);
+    const d=x.getImageData(0,0,c.width,c.height).data;
+    const a=51,b=55,base=(cx-bx)/a+(1065-969)/b-1; // corte del cuadro más un pequeño margen
+    for(let j=0;j<c.height;j++)for(let i=0;i<c.width;i++){
+      if(d[(j*c.width+i)*4+3]<40)continue;const t=(i-c.width/2)/a+(j-c.height/2)/b;
+      if(t<0)k=Math.min(k,base/-t)}
+    m[key]=k;fits.set(im,m);
+  }
+  const k=m[key];ctx.drawImage(im,cx-im.width*k/2,1065-im.height*k/2,im.width*k,im.height*k);
+}
 function render(){
   ctx.setTransform(K,0,0,K,0,0);
   ctx.fillStyle=lin(0,1350,'f');ctx.fillRect(0,0,1080,1350);
@@ -220,7 +236,7 @@ function render(){
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(title,540,950,760);
 
   [[140,191,'a'],[341,192,'m'],[544,192,'m'],[746,192,'r']].forEach(([x,w,k])=>{if(mode===2&&k!=='m')box2(x,w,k);else{ctx.fillStyle=lin(969,1161,k);ctx.fillRect(x,969,w,192)}});
-  if(mode===2){contain(outlined(c1),235.5,1065,172,172);contain(outlined(c2),842,1065,172,172)}
+  if(mode===2){crest(outlined(c1),235.5,140);crest(outlined(c2),842,746)}
   else{contain(c1,235.5,1065,140,160);contain(c2,842,1065,160,160)}
   ctx.fillStyle='#fff';score($('g1').value,437);score($('g2').value,640);ctx.fillRect(513,1062,50,17);
 
