@@ -71,6 +71,15 @@
   .brand i{position:absolute;left:0;bottom:0;height:2px;width:0;background:#4a6bea}
   .brand.holding i{width:100%;transition:width 10s linear}
   #stage #grain{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:overlay}
+  #stage{transition:transform .15s}
+  #stage.editing{transform:scale(.75)}
+  #tclip{display:none;position:absolute;inset:-16%;overflow:hidden;pointer-events:none;z-index:5}
+  #stage.editing #tclip{display:block}
+  #tframe{position:absolute;left:12.12%;top:12.12%;width:75.76%;height:75.76%}
+  #tbox{position:absolute;outline:1.5px solid #31a8ff}
+  #tbox i{position:absolute;width:40px;height:40px;margin:-20px;pointer-events:auto;touch-action:none}
+  #tbox i::after{content:'';position:absolute;left:13px;top:13px;width:12px;height:12px;background:#fff;border:1.5px solid #31a8ff}
+  #tdone{display:none}
 </style>
 </head>
 <body>
@@ -104,7 +113,7 @@
       <label>Cuadros del resultado<span class="grad"><input type="color" id="m1" value="#2c2d31"><input type="color" id="m2" value="#17181b"></span></label>
       <label>Fondo<span class="grad"><input type="color" id="f1" value="#1d1b22"><input type="color" id="f2" value="#0b0c11"></span></label>
       <label>Granulado<input type="range" id="grainA" min="0" max="100" value="20"></label>
-      <label>Zoom de la foto<input type="range" id="zoom" min="50" max="300" value="100"></label>
+      <label>Zoom de la foto<input type="range" id="zoom" min="10" max="300" value="100"></label>
       <label>Oscurecido inferior<input type="range" id="fade" min="0" max="100" value="100"></label>
     </div>
     <div class="cp-row">
@@ -115,8 +124,8 @@
     </div>
   </details>
     <div id="stage-wrap"><div>
-    <div id="stage"><canvas id="canvas" width="2000" height="2500"></canvas><canvas id="grain" width="1000" height="1250" aria-hidden="true"></canvas></div>
-    <div class="stage-tools"><button class="btn subtle" id="bgReset">↺ Restablecer foto</button></div>
+    <div id="stage"><canvas id="canvas" width="2000" height="2500"></canvas><canvas id="grain" width="1000" height="1250" aria-hidden="true"></canvas><div id="tclip"><div id="tframe"><div id="tbox"></div></div></div></div>
+    <div class="stage-tools"><button class="btn primary" id="tdone">✓ Listo</button><button class="btn subtle" id="bgReset">↺ Restablecer foto</button></div>
     <div id="hint">Arrastra o pellizca sobre el lienzo para encuadrar la foto. En goleadores, una línea por jugador: minuto, nombre y apellido. Escribe el nombre de cada equipo para cargar su escudo.</div>
   </div></div>
 </div>
@@ -211,7 +220,7 @@ function render(){
   ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(title,540,950,760);
 
   [[140,191,'a'],[341,192,'m'],[544,192,'m'],[746,192,'r']].forEach(([x,w,k])=>{if(mode===2&&k!=='m')box2(x,w,k);else{ctx.fillStyle=lin(969,1161,k);ctx.fillRect(x,969,w,192)}});
-  if(mode===2){contain(outlined(c1),235.5,1065,140,140);contain(outlined(c2),842,1065,140,140)}
+  if(mode===2){contain(outlined(c1),235.5,1065,172,172);contain(outlined(c2),842,1065,172,172)}
   else{contain(c1,235.5,1065,140,160);contain(c2,842,1065,160,160)}
   ctx.fillStyle='#fff';score($('g1').value,437);score($('g2').value,640);ctx.fillRect(513,1062,50,17);
 
@@ -235,14 +244,33 @@ function drawGrain(){gx.clearRect(0,0,1000,1250);gx.globalAlpha=$('grainA').valu
 $('grainA').addEventListener('input',drawGrain);
 drawGrain();
 let pend=false;
-function redraw(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;render()})}
+function redraw(){if(pend)return;pend=true;requestAnimationFrame(()=>{pend=false;render();frame()})}
+// ---- marco de transformación (solo en pantalla, no sale en el PNG) ----
+let editing=false;
+function rect(){const H=1350,k=Math.max(1080/photo.width,H/photo.height)*T.z,w=photo.width*k,h=photo.height*k;return{x:540-w/2+T.x,y:H/2-h/2+T.y,w,h}}
+function setEditing(on){editing=on&&!!photo&&photo!==sample;$('stage').classList.toggle('editing',editing);$('tdone').style.display=editing?'inline-block':'none';frame()}
+function frame(){if(!editing)return;const r=rect(),b=$('tbox').style;b.left=r.x/10.8+'%';b.top=r.y/13.5+'%';b.width=r.w/10.8+'%';b.height=r.h/13.5+'%'}
+[[0,0],[.5,0],[1,0],[1,.5],[1,1],[.5,1],[0,1],[0,.5]].forEach(([hx,hy])=>{
+  const h=document.createElement('i');h.style.left=hx*100+'%';h.style.top=hy*100+'%';let d=null;
+  const at=e=>{const b=$('canvas').getBoundingClientRect();return[(e.clientX-b.left)*1080/b.width,(e.clientY-b.top)*1350/b.height]};
+  h.onpointerdown=e=>{e.preventDefault();h.setPointerCapture(e.pointerId);const r=rect(),p=at(e);
+    // el punto opuesto queda fijo y la foto mantiene la proporción
+    const ax=r.x+(1-hx)*r.w,ay=r.y+(1-hy)*r.h;
+    d={ax,ay,vx:(hx-(1-hx))*r.w,vy:(hy-(1-hy))*r.h,p,z:T.z,cx:r.x+r.w/2,cy:r.y+r.h/2}};
+  h.onpointermove=e=>{if(!d)return;const p=at(e),f=1+((p[0]-d.p[0])*d.vx+(p[1]-d.p[1])*d.vy)/(d.vx*d.vx+d.vy*d.vy);
+    T.z=Math.max(.1,Math.min(3,d.z*f));const k=T.z/d.z;
+    T.x=d.ax+(d.cx-d.ax)*k-540;T.y=d.ay+(d.cy-d.ay)*k-675;$('zoom').value=Math.round(T.z*100);redraw()};
+  h.onpointerup=h.onpointercancel=()=>{d=null};
+  $('tbox').appendChild(h);
+});
+$('tdone').onclick=()=>setEditing(false);
 
 document.querySelectorAll('.panel input,.panel textarea').forEach(el=>el.addEventListener('input',()=>{if(el.id==='zoom')T.z=el.value/100;redraw()}));
 
 $('bgInput').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{const im=await load(URL.createObjectURL(f));photo=im;window.__origBg=im;window.__cutApplied=false;T.x=T.y=0;T.z=1;$('zoom').value=100;
-    window.dispatchEvent(new CustomEvent('bgloaded',{detail:im}));redraw();}catch(_){alert('No se pudo leer la imagen')}
+    window.dispatchEvent(new CustomEvent('bgloaded',{detail:im}));setEditing(true);redraw();}catch(_){alert('No se pudo leer la imagen')}
 };
 
 // ---- escudos: se buscan por nombre en /escudos/ (raíz de la web) ----
@@ -316,8 +344,8 @@ function restore(){
 }
 const P=new Map();
 const pos=e=>{const r=cvs.getBoundingClientRect();return[(e.clientX-r.left)*1080/r.width,(e.clientY-r.top)*1350/r.height]};
-const zoom=f=>{T.z=Math.max(.5,Math.min(3,T.z*f));$('zoom').value=Math.round(T.z*100);redraw()};
-cvs.addEventListener('pointerdown',e=>{cvs.setPointerCapture(e.pointerId);P.set(e.pointerId,pos(e))});
+const zoom=f=>{T.z=Math.max(.1,Math.min(3,T.z*f));$('zoom').value=Math.round(T.z*100);redraw()};
+cvs.addEventListener('pointerdown',e=>{if(!editing)setEditing(true);cvs.setPointerCapture(e.pointerId);P.set(e.pointerId,pos(e))});
 cvs.addEventListener('pointermove',e=>{
   if(!P.has(e.pointerId))return;const o=P.get(e.pointerId),p=pos(e);
   if(P.size===1){T.x+=p[0]-o[0];T.y+=p[1]-o[1]}
