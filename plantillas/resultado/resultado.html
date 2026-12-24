@@ -255,7 +255,7 @@ function names(n){
   return [...out];
 }
 async function fromFolder(n){
-  for(const ext of ['png','svg','webp','PNG'])for(const v of names(n)){
+  for(const ext of ['png','PNG'])for(const v of names(n)){
     try{const r=await fetch(folder()+encodeURIComponent(v)+'.'+ext);if(!r.ok)continue;
       return await load(await dataURL(await r.blob()))}catch(_){if(location.protocol==='file:')return null}
   }
@@ -274,7 +274,7 @@ async function findCrest(side){
     if(!im)im=await fromFolder(n);
     const dk=(mode===2?'cc':'c')+side;
     if(!im&&DEF.team[side]===slug(n)&&DEF[dk])im=await load(DEF[dk]);
-    if(!im)msg[side]='No encuentro «'+n.trim()+'» en '+folder()+'.';
+    if(!im)msg[side]='No encuentro «'+n.trim()+'». He buscado en '+new URL(folder()+encodeURIComponent(n.trim())+'.png',location.href).href+' (y .PNG).';
   }
   if(my!==seq[side])return;
   if(side===1)c1=im;else c2=im;
