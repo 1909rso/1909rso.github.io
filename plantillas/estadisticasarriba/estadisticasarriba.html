@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1909 RSO — Estadísticas de jugador</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0d12;color:#eef2f6;font-family:Poppins,sans-serif;font-size:13px}
+header{background:linear-gradient(180deg,#141821,#0f1218);border-bottom:1px solid #232a36;padding:12px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+header b{margin-right:auto;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.btn{background:#232b3a;border:1px solid #313b4e;color:#eef2f6;padding:9px 14px;border-radius:7px;font:600 12.5px Poppins,sans-serif;cursor:pointer;position:relative;overflow:hidden;display:inline-block}
+.btn.primary,.btn[aria-pressed=true]{background:#3457d5;border-color:#4a6bea}
+.btn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+details{background:#141821;border-bottom:1px solid #2a3140;padding:10px 14px}
+summary{cursor:pointer;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:8px}
+label{display:flex;flex-direction:column;gap:3px;color:#9aa4b5}
+input,select{width:100%;background:#1a2029;color:#e6e9f0;border:1px solid #2a3140;border-radius:8px;padding:7px;font:16px Poppins,sans-serif}
+input[type=color]{height:38px;padding:2px}
+.stat{display:grid;grid-template-columns:1fr 1fr 2.6fr auto;gap:6px;margin-top:8px;align-items:end}
+#add{margin-top:10px}
+main{padding:12px 10px 40px;display:flex;flex-direction:column;align-items:center}
+.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px}
+#stage{position:relative;width:min(700px,100%);overflow:hidden}
+#stage.tr{padding:50px 15%}
+canvas#cv{display:block;width:100%;height:auto;border:1px solid #232a36}
+#ov{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+small{color:#7c8698;margin-top:8px;text-align:center}
+[hidden]{display:none!important}
+body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:#141821;border-top:1px solid #232a36}
+.bar .btn{display:block;width:100%;max-width:700px;margin:0 auto;padding:14px;font-size:15px}
+</style>
+</head>
+<body>
+<header>
+  <b id="title">1909 RSO · Estadísticas</b>
+  <label class="btn">Subir foto<input type="file" id="bg" accept="image/*"></label>
+</header>
+<details open><summary>Jugador y partido</summary>
+  <div class="grid">
+    <label>Nombre<input id="name" value="Mathys Tel"></label>
+    <label>Resultado<input id="score" value="2-0"></label>
+    <label>Minutos<input id="min" value="18’"></label>
+    <label>Bandera<select id="flag">
+      <option value="v,#0b4ea2,#ffffff,#ee3124">Francia</option>
+      <option value="h,#aa151b,#f1bf00,#f1bf00,#aa151b">España</option>
+      <option value="v,#008c45,#ffffff,#cd212a">Italia</option>
+      <option value="h,#111111,#dd0000,#ffce00">Alemania</option>
+      <option value="h,#ae1c28,#ffffff,#21468b">Países Bajos</option>
+      <option value="v,#111111,#fae042,#ed2939">Bélgica</option>
+      <option value="h,#74acdf,#ffffff,#74acdf">Argentina</option>
+      <option value="img">Imagen propia</option></select></label>
+    <label class="btn">Bandera propia<input type="file" id="flagImg" accept="image/*"></label>
+    <label class="btn" hidden>Escudo local<input type="file" id="c1" accept="image/*"></label>
+    <label class="btn" hidden>Escudo rival<input type="file" id="c2" accept="image/*"></label>
+    <label class="btn" hidden>Logo de la esquina<input type="file" id="logo" accept="image/*"></label>
+  </div>
+</details>
+<details open><summary>Datos (valor, total, etiqueta)</summary>
+  <div id="stats"></div>
+  <button class="btn" id="add">+ Añadir dato</button>
+</details>
+<details id="adv" hidden><summary>Ajustes de diseño</summary>
+  <div class="grid">
+    <label>Oscurecer arriba<input type="range" id="shade" min="0" max="100" value="0"></label>
+    <label>Altura de las tarjetas<input type="range" id="cy" min="160" max="1180" value="179"></label>
+    <label>Color de tarjeta<input type="color" id="cc" value="#f1f2f2"></label>
+    <label>Color de cifras<input type="color" id="tc" value="#3a3d42"></label>
+  </div>
+</details>
+<main>
+  <div class="tools">
+    <button class="btn" id="trb" aria-pressed="true">Transformar</button>
+    <button class="btn" id="fitb">Ver imagen entera</button>
+    <button class="btn" id="fill">Rellenar lienzo</button>
+    <label class="btn"><span><input type="checkbox" id="mirror" checked style="position:static;opacity:1;width:auto;margin-right:6px">Espejo</span></label>
+  </div>
+  <div id="stage" class="tr"><canvas id="cv" width="2000" height="2500"></canvas><canvas id="ov"></canvas></div>
+  <small>Arrastra para mover y pellizca con dos dedos para ampliar. Los tiradores cambian el tamaño sin deformar. Para partir una etiqueta usa | (Ground|Duels).</small>
+</main>
+<div class="bar"><button class="btn primary" id="dl">Descargar PNG</button></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),x=cv.getContext('2d'),ov=$('ov'),o=ov.getContext('2d'),stage=$('stage');
+let stats=[['24','','Touches'],['5','6','Ground|Duels'],['5','5','Successful|Dribbles'],['2','2','Accurate|Long Balls'],['1','1','Aerial|Duels']];
+const img={bg:null,c1:null,c2:null,logo:null,flagImg:null};
+let R={x:0,y:0,w:1080,h:1350}; // caja de la foto, en coordenadas del diseño (1080x1350)
+
+function place(mode){
+  const b=img.bg;if(!b)return;
+  const k=(mode==='fit'?Math.min:Math.max)(1080/b.width,1350/b.height),w=b.width*k,h=b.height*k;
+  R={x:540-w/2,y:675-h/2,w,h};draw();
+}
+function photo(){
+  const b=img.bg,{x:L,y:T,w,h}=R;if(!b)return;
+  if(!$('mirror').checked){x.drawImage(b,L,T,w,h);return}
+  // copias reflejadas: las columnas impares se voltean en horizontal y las filas impares en vertical
+  for(let i=Math.floor(-L/w);i<Math.ceil((1080-L)/w);i++)
+    for(let j=Math.floor(-T/h);j<Math.ceil((1350-T)/h);j++){
+      const fx=i&1,fy=j&1;
+      x.save();x.translate(L+(i+fx)*w,T+(j+fy)*h);x.scale(fx?-1:1,fy?-1:1);
+      x.drawImage(b,0,0,w+.6,h+.6);x.restore();
+    }
+}
+
+const HS=[[-1,-1],[0,-1],[1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+const view=()=>({k:cv.clientWidth/1080,ox:cv.offsetLeft+cv.clientLeft,oy:cv.offsetTop+cv.clientTop});
+function handle([hx,hy]){const v=view();return[v.ox+(R.x+R.w*(hx+1)/2)*v.k,v.oy+(R.y+R.h*(hy+1)/2)*v.k]}
+function overlay(){
+  const d=devicePixelRatio||1,W=stage.clientWidth,H=stage.clientHeight;
+  ov.width=W*d;ov.height=H*d;o.setTransform(d,0,0,d,0,0);
+  if(!img.bg||!stage.classList.contains('tr'))return;
+  const v=view(),a=v.ox+R.x*v.k,b=v.oy+R.y*v.k;
+  o.strokeStyle='#2d8cff';o.lineWidth=1.5;o.strokeRect(a,b,R.w*v.k,R.h*v.k);
+  o.fillStyle='#fff';
+  HS.forEach(h=>{const[p,q]=handle(h);o.fillRect(p-5,q-5,10,10);o.strokeRect(p-5,q-5,10,10)});
+  const cx=a+R.w*v.k/2,cy=b+R.h*v.k/2;
+  o.beginPath();o.arc(cx,cy,5,0,7);o.moveTo(cx-9,cy);o.lineTo(cx+9,cy);o.moveTo(cx,cy-9);o.lineTo(cx,cy+9);o.stroke();
+}
+
+let drag=null;
+const hit=e=>{
+  if(!stage.classList.contains('tr'))return null;
+  const r=ov.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  let best=null,min=22;
+  HS.forEach(h=>{const[p,q]=handle(h),d=Math.hypot(p-px,q-py);if(d<min){min=d;best=h}});
+  return best;
+};
+const fingers=new Map();let pinch=null;
+const two=()=>{const[a,b]=[...fingers.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+ov.onpointerdown=e=>{
+  if(!img.bg)return;
+  ov.setPointerCapture(e.pointerId);fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(fingers.size===2){drag=null;pinch={...two(),r:{...R}}}
+  else if(fingers.size===1)drag={h:hit(e),x:e.clientX,y:e.clientY,r:{...R}};
+};
+ov.onpointermove=e=>{
+  if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&fingers.size>1){
+    // separar los dedos agranda la foto desde el punto que queda entre ellos
+    const n=two(),s=pinch.r,v=view(),c=ov.getBoundingClientRect();
+    const f=Math.max(200/Math.min(s.w,s.h),n.d/pinch.d),at=(p,o,q)=>(p-o-q)/v.k;
+    R={w:s.w*f,h:s.h*f,
+       x:at(n.x,c.left,v.ox)-(at(pinch.x,c.left,v.ox)-s.x)*f,
+       y:at(n.y,c.top,v.oy)-(at(pinch.y,c.top,v.oy)-s.y)*f};
+    return draw();
+  }
+  if(!drag){
+    const h=hit(e);
+    ov.style.cursor=!h?'grab':!h[0]?'ns-resize':!h[1]?'ew-resize':h[0]*h[1]>0?'nwse-resize':'nesw-resize';return;
+  }
+  const k=view().k,dx=(e.clientX-drag.x)/k,dy=(e.clientY-drag.y)/k,s=drag.r,h=drag.h;
+  if(!h)R={...s,x:s.x+dx,y:s.y+dy};
+  else{
+    const[hx,hy]=h;
+    // siempre el mismo factor en ancho y alto: la foto nunca se deforma
+    const f=Math.max(200/Math.min(s.w,s.h),1+(hx&&hy?(dx*hx*s.w+dy*hy*s.h)/(s.w*s.w+s.h*s.h):hx?dx*hx/s.w:dy*hy/s.h));
+    const w=s.w*f,t=s.h*f;
+    // el lado contrario se queda fijo
+    R={w,h:t,x:hx<0?s.x+s.w-w:hx>0?s.x:s.x+(s.w-w)/2,y:hy<0?s.y+s.h-t:hy>0?s.y:s.y+(s.h-t)/2};
+  }
+  draw();
+};
+ov.onpointerup=ov.onpointercancel=e=>{fingers.delete(e.pointerId);drag=null;if(fingers.size<2)pinch=null};
+
+$('trb').onclick=e=>{e.target.setAttribute('aria-pressed',stage.classList.toggle('tr'));draw()};
+$('fitb').onclick=()=>place('fit');
+$('fill').onclick=()=>place('fill');
+addEventListener('resize',overlay);
+
+function list(){
+  $('stats').innerHTML='';
+  stats.forEach((s,i)=>{
+    const r=document.createElement('div');r.className='stat';
+    ['Valor','Total','Etiqueta'].forEach((n,j)=>{
+      const l=document.createElement('label'),e=document.createElement('input');
+      e.value=s[j];e.oninput=()=>{s[j]=e.value;draw()};l.append(n,e);r.append(l);
+    });
+    const b=document.createElement('button');b.className='btn';b.textContent='✕';b.title='Quitar dato';
+    b.onclick=()=>{stats.splice(i,1);list();draw()};r.append(b);$('stats').append(r);
+  });
+  $('add').hidden=stats.length>=6;
+}
+$('add').onclick=()=>{stats.push(['0','','Nuevo|dato']);list();draw()};
+
+function box(a,b,w,h,r,c){x.fillStyle=c;x.beginPath();x.roundRect?x.roundRect(a,b,w,h,r):x.rect(a,b,w,h);x.fill()}
+function fit(im,cx,cy,w,h){const k=Math.min(w/im.width,h/im.height);x.drawImage(im,cx-im.width*k/2,cy-im.height*k/2,im.width*k,im.height*k)}
+function text(t,a,b,size,weight,color,max){
+  x.font=`${weight} ${size}px Poppins`;x.fillStyle=color;x.textAlign='center';x.fillText(t,a,b,max);
+}
+function header(){
+  const sc=$('score').value,mn=$('min').value;
+  x.font='600 14px Poppins';
+  const sw=sc?x.measureText(sc).width+(img.c1||img.c2?52:24):0,mw=mn?x.measureText(mn).width+20:0;
+  const ws=[34,sw,mw].filter(Boolean);
+  let a=540-(ws.reduce((t,w)=>t+w,0)+8*(ws.length-1))/2;
+  x.save();x.beginPath();x.rect(a,61,34,20);x.clip();
+  const [dir,...cols]=$('flag').value.split(',');
+  if(dir==='img'){box(a,61,34,20,0,'#fff');if(img.flagImg)x.drawImage(img.flagImg,a,61,34,20)}
+  else cols.forEach((c,i)=>dir==='v'?box(a+i*34/cols.length,61,34/cols.length+.5,20,0,c):box(a,61+i*20/cols.length,34,20/cols.length+.5,0,c));
+  x.restore();
+  x.strokeStyle='#fff';x.lineWidth=1.5;x.strokeRect(a,61,34,20);a+=42;
+  if(sw){box(a,61,sw,20,4,'#fff');text(sc,a+sw/2,76,13.5,600,'#22252a');
+    if(img.c1)fit(img.c1,a+12,71,15,15);if(img.c2)fit(img.c2,a+sw-12,71,15,15);a+=sw+8}
+  if(mw){box(a,61,mw,20,4,'#fff');text(mn,a+mw/2,76,13.5,600,'#22252a')}
+}
+function cards(){
+  const n=stats.length;if(!n)return;
+  const k=Math.min(1,1040/(n*144+(n-1)*16)),gap=n>1?Math.min(36,(1040/k-n*144)/(n-1)):0;
+  x.save();x.translate(540,+$('cy').value);x.scale(k,k);x.translate(-(n*144+(n-1)*gap)/2,0);
+  const tc=$('tc').value;
+  stats.forEach(([v,t,l],i)=>{
+    const a=i*(144+gap);
+    box(a,0,144,123,32,$('cc').value);
+    box(a+10,11,124,57,[24,24,8,8],'rgba(255,255,255,.92)');
+    box(a+10,74,124,39,[8,8,22,22],'rgba(255,255,255,.92)');
+    x.font='700 42px Poppins';const vw=x.measureText(v).width;
+    const tt=t?'/'+t:'';x.font='500 15px Poppins';const tw=x.measureText(tt).width;
+    const f=Math.min(1,112/(vw+tw||1));
+    x.save();x.translate(a+72-(vw+tw)*f/2,55);x.scale(f,f);x.textAlign='left';x.fillStyle=tc;
+    x.font='700 42px Poppins';x.fillText(v,0,0);x.font='500 15px Poppins';x.fillText(tt,vw+1,0);x.restore();
+    const lines=l.split('|').slice(0,2);
+    lines.forEach((s,j)=>text(s,a+72,(lines.length>1?92:99)+j*14,13,600,tc,116));
+  });
+  x.restore();
+}
+function draw(){
+  x.setTransform(2000/1080,0,0,2000/1080,0,0);
+  box(0,0,1080,1350,0,'#17181b');
+  photo();
+  const a=$('shade').value/100,g=x.createLinearGradient(0,0,0,520);
+  g.addColorStop(0,`rgba(8,9,12,${a})`);g.addColorStop(1,'rgba(8,9,12,0)');box(0,0,1080,520,0,g);
+  header();
+  text($('name').value,540,134,45,700,'#fff',1000);
+  cards();
+  if(img.logo)fit(img.logo,1031,1298,62,62);
+  overlay();
+}
+const load=src=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src});
+['bg','c1','c2','logo','flagImg'].forEach(k=>$(k).onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{img[k]=await load(URL.createObjectURL(f))}catch(_){return alert('No se pudo leer la imagen. Prueba con JPG o PNG.')}
+  if(k==='bg')return place('fill');
+  if(k==='flagImg')$('flag').value='img';
+  draw();
+});
+document.querySelectorAll('details input:not([type=file]),select,#mirror').forEach(e=>e.addEventListener('input',draw));
+$('dl').onclick=()=>cv.toBlob(async blob=>{
+  const name='estadisticas_1909rso.png',file=new File([blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);
+},'image/png');
+list();draw();
+// mantener pulsado el título 10 segundos muestra u oculta los ajustes de diseño
+let press;
+$('title').onpointerdown=()=>{press=setTimeout(()=>{const d=$('adv');d.hidden=!d.hidden;d.open=!d.hidden},10000)};
+$('title').onpointerup=$('title').onpointerleave=$('title').onpointercancel=()=>clearTimeout(press);
+$('title').oncontextmenu=e=>e.preventDefault();
+// FOTO DE EJEMPLO: pega aquí tu línea  load('data:image/jpeg;base64,...').then(i=>{img.bg=i;place('fill')});
+Promise.all([500,600,700].map(w=>document.fonts.load(w+' 20px Poppins'))).then(draw).catch(()=>{});
+</script>
+</body>
+</html>
