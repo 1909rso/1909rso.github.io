@@ -50,7 +50,7 @@ p{font-size:12px;color:#7c8698}
 <label>Oscurecer fondo<input type="range" id="shade" min="0" max="100" value="45"></label>
 <label>Al arrastrar mover<select id="mode"><option value="photo">La foto</option><option value="big">El escudo</option></select></label>
 <label>Tamaño del escudo<input type="range" id="bs" min="20" max="300" value="100"></label>
-<label>Opacidad del escudo<input type="range" id="wm" min="0" max="100" value="85"></label>
+<label>Opacidad del escudo (Superponer)<input type="range" id="wm" min="0" max="100" value="60"></label>
 </div></div>
 <main><canvas id="c" width="2000" height="2500"></canvas><p id="st">Elige en “Al arrastrar mover” qué quieres colocar.</p></main>
 <script>
@@ -65,36 +65,21 @@ let cut,back,fx,job=0;
 function blur(im){const a=document.createElement('canvas');a.width=60;a.height=75;const k=Math.max(60/im.width,75/im.height);
   a.getContext('2d').drawImage(im,(60-im.width*k)/2,(75-im.height*k)/2,im.width*k,im.height*k);
   const b=document.createElement('canvas');b.width=302;b.height=377;const g=b.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(a,0,0,302,377);return b}
-// escudo gigante de cristal oscuro con borde de luz (conserva el dibujo interior del escudo)
-function effect(cr){const S=1600,make=()=>{const c=document.createElement('canvas');c.width=c.height=S;return[c,c.getContext('2d')]};
-  const k=S*.94/Math.max(cr.width,cr.height),w=cr.width*k,h=cr.height*k,X=(S-w)/2,Y=(S-h)/2;
-  // máscara: en escudos a color se usan las partes oscuras/azules; en monocromos, toda la silueta
-  const[m,mg]=make();mg.drawImage(cr,X,Y,w,h);
-  const d=mg.getImageData(0,0,S,S),p=d.data;let op=0,light=0;
-  const lum=i=>.299*p[i]+.587*p[i+1]+.114*p[i+2];
-  for(let i=0;i<p.length;i+=4)if(p[i+3]>128){op++;if(lum(i)>170)light++}
-  const mix=op&&light/op>.08&&light/op<.92;
-  if(mix){for(let i=0;i<p.length;i+=4)p[i+3]*=Math.min(1,Math.max(0,(200-lum(i))/60));mg.putImageData(d,0,0)}
-  // formas planas y translúcidas: se ve el fondo a través, sin relieve ni contornos
-  const tint=(col,src,hole)=>{const[c,g]=make();g.drawImage(src,0,0);g.globalCompositeOperation='source-in';g.fillStyle=col;g.fillRect(0,0,S,S);
-    if(hole){g.globalCompositeOperation='destination-out';g.drawImage(hole,0,0)}return c};
-  const[full,fg]=make();fg.drawImage(cr,X,Y,w,h);
-  const[c,g]=make();g.drawImage(tint('rgba(7,14,30,.5)',m),0,0);
-  if(mix)g.drawImage(tint('rgba(150,195,255,.16)',full,m),0,0);
-  g.globalCompositeOperation='destination-in';
-  const l=g.createLinearGradient(0,0,0,S);l.addColorStop(0,'#000');l.addColorStop(.55,'#000');l.addColorStop(1,'rgba(0,0,0,.35)');g.fillStyle=l;g.fillRect(0,0,S,S);
-  return c}
+// escudo gigante: se prepara centrado y sin deformar; se mezcla en modo Superponer al dibujar
+function effect(cr){const S=1600,c=document.createElement('canvas');c.width=c.height=S;
+  const k=S*.94/Math.max(cr.width,cr.height),w=cr.width*k,h=cr.height*k;
+  c.getContext('2d').drawImage(cr,(S-w)/2,(S-h)/2,w,h);return c}
 // ---- quitar fondo (módulo de circulo.html, al final) ----
 function openCut(){const im=photo;if(!window.__openCut){$('st').textContent='El recorte aún no está listo. Pulsa «Editar recorte» en unos segundos.';return}
   window.__openCut(im,o=>{if(photo!==im)return;cut=o;$('cutOn').value='1';$('st').textContent='Fondo quitado. Arrastra al jugador para encuadrarlo.';draw()})}
 function draw(){
   x.setTransform(2000/W,0,0,2500/H,0,0);x.fillStyle='#161d2b';x.fillRect(0,0,W,H);
-  const on=$('cutOn').value==='1'&&cut,big=(cx,cy,sz,al)=>{if(!fx)return;x.globalAlpha=al*$('wm').value/100;const s=$('bs').value/100;x.drawImage(fx,cx+pos.big[0]-sz*s/2,cy+pos.big[1]-sz*s/2,sz*s,sz*s);x.globalAlpha=1};
+  const on=$('cutOn').value==='1'&&cut,big=(cx,cy,sz,al)=>{if(!fx)return;x.globalAlpha=al*$('wm').value/100;x.globalCompositeOperation='overlay';const s=$('bs').value/100;x.drawImage(fx,cx+pos.big[0]-sz*s/2,cy+pos.big[1]-sz*s/2,sz*s,sz*s);x.globalAlpha=1;x.globalCompositeOperation='source-over'};
   const person=im=>{if(!im)return;const k=Math.max(W/im.width,H/im.height)*$('zoom').value/100,w=im.width*k,h=im.height*k;x.drawImage(im,(W-w)/2+px,(H-h)/2+py,w,h)};
   if(on&&back)x.drawImage(back,0,0,W,H);else person(photo);
   const sh=$('shade').value/100;x.fillStyle='rgba(14,28,56,'+sh*.6+')';if(on)x.fillRect(0,0,W,H);
   const g=x.createLinearGradient(W*.4,0,W,0);g.addColorStop(0,'rgba(14,24,45,0)');g.addColorStop(1,'rgba(14,24,45,'+sh+')');x.fillStyle=g;x.fillRect(0,0,W,H);
-  big(1130,430,1500,on?1:.6);if(on)person(cut);
+  big(1130,430,1500,1);if(on)person(cut);
   x.textAlign='right';x.textBaseline='alphabetic';x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=24;
   const n=$('num').value.trim();
   if(n){fit('#'+n,"#px Dorsal, monospace",54,300);x.fillStyle=$('col').value;
