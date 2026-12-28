@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>1909 RSO — Editor (fondo y círculos)</title>
+<title>1909 RSO — Editor de rumores</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #0b0d12; color: #eef2f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
@@ -91,7 +91,7 @@
 <div id="app">
 
   <div id="topbar">
-    <div class="brand" id="brand"><b>1909 RSO</b><span>Editor · fondo y círculos · 2000×2500</span><div id="holdBar"><i></i></div></div>
+    <div class="brand" id="brand"><b>1909 RSO</b><span>Editor · rumores · 2000×2500</span><div id="holdBar"><i></i></div></div>
 
     <div class="divider"></div>
 
@@ -106,13 +106,6 @@
       <label>Recorte</label>
       <button class="btn" id="cutOpen">Editar recorte</button>
       <button class="btn subtle" id="cutRestore">Restaurar original</button>
-    </div>
-
-    <div class="field">
-      <label>Círculo</label>
-      <button class="btn filebtn">Añadir círculo
-        <input type="file" id="ciInput" accept="image/*">
-      </button>
     </div>
 
     <div class="divider"></div>
@@ -191,7 +184,7 @@
         <button class="btn subtle" id="photoLockBtn">🔓 Captura: editable</button>
         <button class="btn subtle" id="bgReset">↺ Restablecer fondo</button>
       </div>
-      <div id="hint">Sube un fondo y pulsa «Aplicar» para que el jugador quede por delante, o añade círculos. Arrastra, pellizca y gira directamente sobre el lienzo. Doble toque sobre un círculo para mover la foto de dentro.</div>
+      <div id="hint">Sube una foto y pulsa «Aplicar» para que el jugador quede por delante del escudo. Arrastra, pellizca y gira la foto sobre el lienzo.</div>
     </div>
   </div>
 
@@ -523,14 +516,6 @@
     buildChips(); syncPanel();
     return s;
   }
-  $('ciInput').addEventListener('change', async e => {
-    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try {
-      const s = addItem(await loadImg(f), 'circle');
-      if (!askBgCut(() => cutItem(s))) cutItem(s);
-    } catch (err){ alert(err.message); }
-  });
-
   function inLogo(x, y, sc){
     if (!logo.img) return false;
     const [iw, ih] = dims(logo.img), h = logo.w * ih / iw, m = 14 * sc;
@@ -862,7 +847,7 @@ cv.addEventListener('pointermove', e => { if (drawing) stroke(e); });
 <script>
 (function(){
 const $ = id => document.getElementById(id), W = 2000, H = 2500;
-const DEF = { fondo: 'plantillas/rumorfast/fondo.PNG', escudo: 'escudos/color/Real Sociedad.png' };
+const DEF = { fondo: 'https://raw.githubusercontent.com/1909rso/1909rso.github.io/refs/heads/main/plantillas/rumorfast/fondo.PNG', escudo: 'https://raw.githubusercontent.com/1909rso/1909rso.github.io/refs/heads/main/escudos/color/Real%20Sociedad.png' };
 const img = {}, C = { x: 1070, y: 1040, w: 1800, b: 38, flip: false };
 try { Object.assign(C, JSON.parse(localStorage.getItem('rso_crest'))); } catch(e){}
 const save = () => { try { localStorage.setItem('rso_crest', JSON.stringify(C)); } catch(e){} };
