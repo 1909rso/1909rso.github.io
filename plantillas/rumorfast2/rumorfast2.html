@@ -117,7 +117,7 @@
     <button class="btn toggle-on" id="selBN">Sin color</button>
     <button class="btn" id="selCol">A color</button>
     <label>Tamaño <input type="range" id="exSize" min="5" max="150"></label>
-    <label>Opacidad sin color <input type="range" id="exOp" min="0" max="100" value="83"></label>
+    <label>Opacidad sin color <input type="range" id="exOp" min="0" max="150" value="110"></label>
     <label>Degradado azul <input type="range" id="exGrad" min="0" max="100" value="75"></label>
     <button class="btn primary" id="exRec">✨ Recomendar posición</button>
     <button class="btn" id="mTr">⛶ Transformar</button>
@@ -938,8 +938,8 @@ window.__deco = ctx => {
   x.save(); x.translate(B.x, B.y); x.rotate(B.rot); if (B.flip) x.scale(1, -1); x.drawImage(art, -B.w / 2, -B.h / 2, B.w, B.h); x.restore();
   const p = B.sh && personShade();
   if (p){ x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = B.sh / 100; x.drawImage(p, 0, 0, W, H); x.restore(); }
-  // Superponer (Photoshop), 83 % por defecto
-  ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = $('exOp').value / 100; ctx.drawImage(layer, 0, 0); ctx.restore();
+  // Superponer (Photoshop), 110 % por defecto
+  ctx.save(); ctx.globalCompositeOperation = 'overlay'; for (let a = $('exOp').value / 100; a > 0; a -= 1){ ctx.globalAlpha = Math.min(1, a); ctx.drawImage(layer, 0, 0); } // más de 100 %: otra pasada ctx.restore();
 };
 window.__front = ctx => {
   // Degradado azul oscuro: solo abajo y muy extendido, por debajo del escudo a color
