@@ -117,6 +117,7 @@
     <button class="btn toggle-on" id="selBN">Sin color</button>
     <button class="btn" id="selCol">A color</button>
     <label>Tamaño <input type="range" id="exSize" min="5" max="150"></label>
+    <label>Opacidad sin color <input type="range" id="exOp" min="0" max="100" value="83"></label>
     <label>Degradado azul <input type="range" id="exGrad" min="0" max="100" value="75"></label>
     <button class="btn primary" id="exRec">✨ Recomendar posición</button>
     <button class="btn" id="mTr">⛶ Transformar</button>
@@ -937,13 +938,13 @@ window.__deco = ctx => {
   x.save(); x.translate(B.x, B.y); x.rotate(B.rot); if (B.flip) x.scale(1, -1); x.drawImage(art, -B.w / 2, -B.h / 2, B.w, B.h); x.restore();
   const p = B.sh && personShade();
   if (p){ x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = B.sh / 100; x.drawImage(p, 0, 0, W, H); x.restore(); }
-  // Superponer (Photoshop) al 70 %
-  ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .7; ctx.drawImage(layer, 0, 0); ctx.restore();
+  // Superponer (Photoshop), 83 % por defecto
+  ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = $('exOp').value / 100; ctx.drawImage(layer, 0, 0); ctx.restore();
 };
 window.__front = ctx => {
-  // Degradado azul oscuro: suave arriba y fuerte abajo, por debajo del escudo a color
+  // Degradado azul oscuro: solo abajo y muy extendido, por debajo del escudo a color
   const k = $('exGrad').value / 100, g = ctx.createLinearGradient(0, 0, 0, H);
-  [[0, .85], [.3, 0], [.55, 0], [.8, .55], [1, 1]].forEach(([y, a]) => g.addColorStop(y, 'rgba(5,24,54,' + a * k + ')'));
+  [[0, 0], [.2, 0], [.35, .08], [.5, .25], [.65, .5], [.8, .75], [.9, .9], [1, 1]].forEach(([y, a]) => g.addColorStop(y, 'rgba(5,24,54,' + a * k + ')'));
   ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
   if (!img.color) return;
   ctx.save(); ctx.translate(F.x, F.y); ctx.rotate(F.rot); if (F.flip) ctx.scale(1, -1); ctx.drawImage(img.color, -F.w / 2, -F.h / 2, F.w, F.h); ctx.restore();
@@ -997,11 +998,12 @@ function move(p){
   else if (drag.t === 'r'){ C.rot = c.rot + Math.atan2(p[1] - c.y, p[0] - c.x) - Math.atan2(drag.p[1] - c.y, drag.p[0] - c.x); $('exRot').value = ((C.rot * 180 / Math.PI + 540) % 360) - 180; }
   else {
     Object.assign(C, c);
-    const l = toL(...p), dx = l[0] - drag.l[0], dy = l[1] - drag.l[1], { hx, hy } = drag.h;
+    const l = toL(...p), dx = 2 * (l[0] - drag.l[0]), dy = 2 * (l[1] - drag.l[1]), { hx, hy } = drag.h;
     // Siempre proporcional, desde cualquier tirador
     const k = Math.max(.1, hx && hy ? ((hx * c.w + dx) * hx * c.w + (hy * c.h + dy) * hy * c.h) / (c.w * c.w + c.h * c.h) : hx ? 1 + dx * hx / c.w : 1 + dy * hy / c.h);
     const w = c.w * k, h = c.h * k;
-    [C.x, C.y] = toW(hx * (w - c.w) / 2, hy * (h - c.h) / 2); C.w = w; C.h = h;
+    C.w = w; C.h = h; // el centro no se mueve
+    $('exSize').value = w / W * 100;
   }
 }
 function end(){
@@ -1047,7 +1049,7 @@ $('selCol').onclick = () => { if (mode && mode !== 'tr') $('mTr').click(); pick(
 $('exFlip').onclick = () => { C.flip = !C.flip; sync(); redraw(); };
 $('exRot').oninput = e => { C.rot = e.target.value * Math.PI / 180; redraw(); };
 $('exSize').oninput = e => { const w = W * e.target.value / 100; C.h *= w / C.w; C.w = w; redraw(); };
-$('exGrad').oninput = redraw;
+$('exGrad').oninput = $('exOp').oninput = redraw;
 $('exDirt').value = B.dirt; $('exSh').value = B.sh; sync();
 $('exSh').oninput = e => { B.sh = +e.target.value; save(); redraw(); };
 $('exDirt').oninput = e => { B.dirt = +e.target.value; art = null; save(); redraw(); };
