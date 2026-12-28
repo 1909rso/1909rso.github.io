@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -116,10 +115,15 @@
   <div class="xp">
     <b>Escudo</b>
     <button class="btn primary" id="exRec">✨ Recomendar posición</button>
-    <button class="btn" id="exMove">✋ Mover escudo</button>
+    <button class="btn" id="mTr">⛶ Transformar</button>
+    <button class="btn" id="mSub">➰ Lazo restar</button>
+    <button class="btn" id="mAdd">➰ Lazo poner</button>
+    <button class="btn subtle" id="exUndo">Deshacer lazo</button>
+    <button class="btn subtle" id="exFull">Escudo entero</button>
     <button class="btn" id="exFlip">⇅ Voltear vertical</button>
-    <label>Tamaño <input type="range" id="exW" min="400" max="2600" value="1800"></label>
-    <label>Borde blanco <input type="range" id="exB" min="0" max="70" value="38"></label>
+    <label>Girar <input type="range" id="exRot" min="-180" max="180" value="0"></label>
+    <label>Suciedad <input type="range" id="exDirt" min="0" max="100" value="55"></label>
+    <label>Sombra jugador <input type="range" id="exSh" min="0" max="100" value="60"></label>
   </div>
   <div class="xp" id="adm" hidden>
     <b>Ajustes de plantilla</b>
@@ -411,6 +415,7 @@
   }
   function drawOverlay(){
     octx.clearRect(0, 0, W, H);
+    if (editOn && window.__overlay && window.__overlay(octx, scale())) return;
     if (!editOn) return;
     const sc = scale(), s = stories[sel];
     if (inner && s){ drawInner(s, sc); return; }
@@ -848,12 +853,19 @@ cv.addEventListener('pointermove', e => { if (drawing) stroke(e); });
 (function(){
 const $ = id => document.getElementById(id), W = 2000, H = 2500;
 const DEF = { fondo: 'https://raw.githubusercontent.com/1909rso/1909rso.github.io/refs/heads/main/plantillas/rumorfast/fondo.PNG', escudo: 'https://raw.githubusercontent.com/1909rso/1909rso.github.io/refs/heads/main/escudos/color/Real%20Sociedad.png' };
-const img = {}, C = { x: 1070, y: 1040, w: 1800, b: 38, flip: false };
-try { Object.assign(C, JSON.parse(localStorage.getItem('rso_crest'))); } catch(e){}
-const save = () => { try { localStorage.setItem('rso_crest', JSON.stringify(C)); } catch(e){} };
+const img = {}, C = { x: 1070, y: 1040, w: 1800, h: 2016, rot: 0, flip: false, dirt: 55, sh: 60 };
+try { Object.assign(C, JSON.parse(localStorage.getItem('rso_crest2'))); } catch(e){}
+const save = () => { try { localStorage.setItem('rso_crest2', JSON.stringify(C)); } catch(e){} };
 const redraw = () => window.__redraw && window.__redraw();
-$('exW').value = C.w; $('exB').value = C.b;
-let sticker = null, key = '';
+const mk = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+let mask = null, art = null, mode = null, drag = null;
+const undo = [], layer = mk(W, H), shade = mk(500, 625); let shadeKey = '', shadeImg = null;
+function fullMask(){ const x = mask.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, mask.width, mask.height); }
+function newMask(){
+  const i = img.escudo; mask = mk(i.naturalWidth, i.naturalHeight); fullMask(); undo.length = 0;
+  try { const m = JSON.parse(localStorage.getItem('rso_mask')); if (m && m.src === i.src){ const p = new Image(); p.onload = () => { const x = mask.getContext('2d'); x.clearRect(0, 0, mask.width, mask.height); x.drawImage(p, 0, 0); art = null; redraw(); }; p.src = m.png; } } catch(e){}
+}
+const saveMask = () => { try { localStorage.setItem('rso_mask', JSON.stringify({ src: img.escudo.src, png: mask.toDataURL() })); } catch(e){} };
 
 // Guardado de imágenes de la galería (IndexedDB admite archivos grandes)
 const db = new Promise((ok, ko) => { const r = indexedDB.open('rso_tpl', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = ko; });
@@ -863,7 +875,7 @@ function load(k, src){
   return new Promise((ok, ko) => {
     const i = new Image(); const blob = src instanceof Blob;
     if (!blob && /^https?:/.test(src)) i.crossOrigin = 'anonymous';
-    i.onload = () => { img[k] = i; key = ''; redraw(); ok(); };
+    i.onload = () => { img[k] = i; if (k === 'escudo'){ art = null; newMask(); } redraw(); ok(); };
     i.onerror = ko;
     i.src = blob ? URL.createObjectURL(src) : src;
   });
@@ -874,22 +886,126 @@ async function init(k){
 }
 init('fondo'); init('escudo');
 
-function makeSticker(){
-  const i = img.escudo, w = C.w, h = w * i.naturalHeight / i.naturalWidth, b = C.b;
-  const sil = document.createElement('canvas'); sil.width = w; sil.height = h;
-  let x = sil.getContext('2d'); x.drawImage(i, 0, 0, w, h); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
-  const c = document.createElement('canvas'); c.width = w + 2 * b; c.height = h + 2 * b; x = c.getContext('2d');
-  if (b) for (let a = 0; a < 48; a++) x.drawImage(sil, b + Math.cos(a / 48 * 2 * Math.PI) * b, b + Math.sin(a / 48 * 2 * Math.PI) * b);
-  x.drawImage(i, b, b, w, h); return c;
+// Escudo recortado + suciedad (grano, manchas, arañazos y luz desigual)
+function makeArt(){
+  const i = img.escudo, w = i.naturalWidth * 2, h = i.naturalHeight * 2, c = mk(w, h), x = c.getContext('2d');
+  x.drawImage(i, 0, 0, w, h); x.globalCompositeOperation = 'destination-in'; x.drawImage(mask, 0, 0, w, h);
+  const a = C.dirt / 100; if (!a) return c;
+  const base = mk(w, h); base.getContext('2d').drawImage(c, 0, 0);
+  let seed = 1909; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const n = mk(256, 256), nx = n.getContext('2d'), d = nx.createImageData(256, 256);
+  for (let p = 0; p < d.data.length; p += 4){ const v = 128 + (rnd() - .5) * 255; d.data[p] = d.data[p + 1] = d.data[p + 2] = v; d.data[p + 3] = 255; }
+  nx.putImageData(d, 0, 0);
+  x.globalCompositeOperation = 'overlay'; x.globalAlpha = a * .55; x.fillStyle = x.createPattern(n, 'repeat'); x.fillRect(0, 0, w, h);
+  x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  for (let k = 0; k < 90; k++){
+    const px = rnd() * w, py = rnd() * h, r = 20 + rnd() * 170, col = rnd() < .7 ? '20,12,8' : '255,250,240';
+    const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(' + col + ',' + a * .2 + ')'); g.addColorStop(1, 'rgba(' + col + ',0)');
+    x.fillStyle = g; x.fillRect(px - r, py - r, 2 * r, 2 * r);
+  }
+  for (let k = 0; k < 700; k++){
+    const px = rnd() * w, py = rnd() * h;
+    x.strokeStyle = (rnd() < .5 ? 'rgba(255,255,255,' : 'rgba(0,0,0,') + a * .45 + ')'; x.lineWidth = .5 + rnd() * 2;
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + (rnd() - .5) * 30, py + (rnd() - .5) * 30); x.stroke();
+  }
+  const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, 'rgba(255,255,255,' + a * .25 + ')'); g.addColorStop(.45, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + a * .65 + ')');
+  x.fillStyle = g; x.fillRect(0, 0, w, h);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(base, 0, 0);
+  return c;
+}
+// Silueta difuminada del jugador (a 1/4 de tamaño)
+function personShade(){
+  const im = window.__bg.get(), r = window.__bgRect();
+  if (!window.__cutApplied || !im || !r) return null;
+  const k = [r.cx, r.cy, r.dw, r.rot].join();
+  if (k !== shadeKey || im !== shadeImg){
+    shadeKey = k; shadeImg = im; const x = shade.getContext('2d'); x.clearRect(0, 0, 500, 625);
+    x.save(); x.shadowColor = '#000'; x.shadowBlur = 22; x.shadowOffsetX = 2000;
+    x.translate(r.cx / 4 - 2000, r.cy / 4); x.rotate(r.rot); x.drawImage(im, -r.dw / 8, -r.dh / 8, r.dw / 4, r.dh / 4); x.restore();
+  }
+  return shade;
 }
 window.__deco = ctx => {
   if (img.fondo){ ctx.save(); ctx.globalAlpha = .17; ctx.drawImage(img.fondo, 0, 0, W, H); ctx.restore(); }
-  if (!img.escudo) return;
-  const k = C.w + '|' + C.b; if (k !== key){ sticker = makeSticker(); key = k; }
-  ctx.save(); ctx.translate(C.x, C.y); if (C.flip) ctx.scale(1, -1);
-  ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40;
-  ctx.drawImage(sticker, -sticker.width / 2, -sticker.height / 2); ctx.restore();
+  if (!img.escudo || !mask) return;
+  if (!art) art = makeArt();
+  const x = layer.getContext('2d'); x.clearRect(0, 0, W, H);
+  x.save(); x.translate(C.x, C.y); x.rotate(C.rot); if (C.flip) x.scale(1, -1); x.drawImage(art, -C.w / 2, -C.h / 2, C.w, C.h); x.restore();
+  const p = C.sh && personShade();
+  if (p){ x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = C.sh / 100; x.drawImage(p, 45, 35, W, H); x.restore(); }
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 25; ctx.drawImage(layer, 0, 0); ctx.restore();
 };
+
+// Transformación libre y lazo
+const toW = (lx, ly) => { const c = Math.cos(C.rot), n = Math.sin(C.rot); return [C.x + lx * c - ly * n, C.y + lx * n + ly * c]; };
+const toL = (x, y) => { const c = Math.cos(C.rot), n = Math.sin(C.rot), dx = x - C.x, dy = y - C.y; return [dx * c + dy * n, -dx * n + dy * c]; };
+const inside = (p, m) => [Math.max(m, Math.min(W - m, p[0])), Math.max(m, Math.min(H - m, p[1]))];
+function handles(sc){
+  const m = 22 * sc, list = [];
+  for (const hx of [-1, 0, 1]) for (const hy of [-1, 0, 1]) if (hx || hy) list.push({ hx, hy, p: inside(toW(hx * C.w / 2, hy * C.h / 2), m) });
+  list.push({ rot: true, p: inside(toW(0, -C.h / 2 - 70 * sc), m) });
+  return list;
+}
+window.__overlay = (o, sc) => {
+  if (!mode) return false;
+  o.save(); o.lineWidth = 3 * sc; o.strokeStyle = '#4a9eff';
+  if (mode === 'tr'){
+    o.beginPath(); [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a, b]) => o.lineTo(...toW(a * C.w / 2, b * C.h / 2))); o.closePath(); o.stroke();
+    handles(sc).forEach(h => { o.fillStyle = h.rot ? '#2ecc71' : '#fff'; o.beginPath(); o.rect(h.p[0] - 12 * sc, h.p[1] - 12 * sc, 24 * sc, 24 * sc); o.fill(); o.stroke(); });
+  } else if (drag && drag.pts){
+    o.beginPath(); drag.pts.forEach(p => o.lineTo(...p)); o.closePath();
+    o.fillStyle = mode === 'sub' ? 'rgba(255,60,80,.3)' : 'rgba(60,220,130,.3)'; o.fill(); o.setLineDash([12 * sc, 8 * sc]); o.strokeStyle = '#fff'; o.stroke();
+  }
+  o.restore(); return true;
+};
+const cv = $('canvas');
+const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
+function start(p){
+  if (mode !== 'tr') return { pts: [p] };
+  const sc = W / cv.getBoundingClientRect().width;
+  const h = handles(sc).find(h => Math.hypot(p[0] - h.p[0], p[1] - h.p[1]) < 30 * sc);
+  const l = toL(...p), inBox = Math.abs(l[0]) <= C.w / 2 && Math.abs(l[1]) <= C.h / 2;
+  return { h, t: h ? (h.rot ? 'r' : 's') : inBox ? 'm' : 'r', p, l, c: { ...C } };
+}
+function move(p){
+  if (drag.pts){ drag.pts.push(p); return; }
+  const c = drag.c;
+  if (drag.t === 'm'){ C.x = c.x + p[0] - drag.p[0]; C.y = c.y + p[1] - drag.p[1]; }
+  else if (drag.t === 'r'){ C.rot = c.rot + Math.atan2(p[1] - c.y, p[0] - c.x) - Math.atan2(drag.p[1] - c.y, drag.p[0] - c.x); $('exRot').value = ((C.rot * 180 / Math.PI + 540) % 360) - 180; }
+  else {
+    Object.assign(C, c);
+    const l = toL(...p), dx = l[0] - drag.l[0], dy = l[1] - drag.l[1], { hx, hy } = drag.h;
+    let w = c.w, h = c.h;
+    if (hx && hy){ const k = Math.max(.1, ((hx * c.w + dx) * hx * c.w + (hy * c.h + dy) * hy * c.h) / (c.w * c.w + c.h * c.h)); w *= k; h *= k; }
+    else { w = Math.max(100, w + dx * hx); h = Math.max(100, h + dy * hy); }
+    [C.x, C.y] = toW(hx * (w - c.w) / 2, hy * (h - c.h) / 2); C.w = w; C.h = h;
+  }
+}
+function end(){
+  if (drag.pts && drag.pts.length > 2 && mask){
+    const x = mask.getContext('2d');
+    undo.push(x.getImageData(0, 0, mask.width, mask.height)); if (undo.length > 8) undo.shift();
+    x.globalCompositeOperation = mode === 'sub' ? 'destination-out' : 'source-over'; x.fillStyle = '#fff'; x.beginPath();
+    drag.pts.forEach(p => { const [lx, ly] = toL(...p); x.lineTo((lx / C.w + .5) * mask.width, ((C.flip ? -ly : ly) / C.h + .5) * mask.height); });
+    x.fill(); art = null; saveMask();
+  }
+  drag = null; save();
+}
+['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => $('stage').addEventListener(t, e => {
+  if (!mode) return;
+  e.stopPropagation(); e.preventDefault();
+  if (t === 'pointerdown'){ if (drag) return; cv.style.touchAction = 'none'; cv.setPointerCapture(e.pointerId); drag = start(pos(e)); drag.id = e.pointerId; }
+  else if (!drag || e.pointerId !== drag.id) return;
+  else if (t === 'pointermove') move(pos(e));
+  else end();
+  redraw();
+}, true));
+const MODES = { mTr: 'tr', mSub: 'sub', mAdd: 'add' };
+Object.keys(MODES).forEach(id => $(id).onclick = () => {
+  mode = mode === MODES[id] ? null : MODES[id]; drag = null;
+  Object.keys(MODES).forEach(k => $(k).classList.toggle('toggle-on', mode === MODES[k]));
+  cv.style.touchAction = mode ? 'none' : ''; redraw();
+});
 
 // Recomendación: detrás de la cabeza, asomando por la derecha y por arriba
 function head(){
@@ -903,24 +1019,17 @@ function head(){
 }
 $('exRec').onclick = () => {
   const p = head() || { x: 1000, y: 90 }, ar = img.escudo ? img.escudo.naturalHeight / img.escudo.naturalWidth : 987 / 881;
-  C.w = 1800; C.x = Math.round(p.x + 70); C.y = Math.round(Math.max(20, p.y - 60) + C.w * ar / 2);
-  $('exW').value = C.w; save(); redraw();
+  C.w = 1800; C.h = C.w * ar; C.rot = 0; $('exRot').value = 0; C.x = Math.round(p.x + 70); C.y = Math.round(Math.max(20, p.y - 60) + C.h / 2);
+  save(); redraw();
 };
 $('exFlip').onclick = () => { C.flip = !C.flip; $('exFlip').classList.toggle('toggle-on', C.flip); save(); redraw(); };
 $('exFlip').classList.toggle('toggle-on', C.flip);
-$('exW').oninput = e => { C.w = +e.target.value; save(); redraw(); };
-$('exB').oninput = e => { C.b = +e.target.value; save(); redraw(); };
-
-let moving = false, last = null;
-const cv = $('canvas');
-$('exMove').onclick = () => { moving = !moving; $('exMove').classList.toggle('toggle-on', moving); cv.style.touchAction = moving ? 'none' : ''; if (!moving) redraw(); };
-['pointerdown', 'pointermove', 'pointerup', 'pointercancel'].forEach(t => $('stage').addEventListener(t, e => {
-  if (!moving) return;
-  e.stopPropagation(); e.preventDefault();
-  if (t === 'pointerdown'){ cv.style.touchAction = 'none'; cv.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY]; }
-  else if (t === 'pointermove' && last){ const k = W / cv.getBoundingClientRect().width; C.x += (e.clientX - last[0]) * k; C.y += (e.clientY - last[1]) * k; last = [e.clientX, e.clientY]; redraw(); }
-  else if (t !== 'pointermove'){ last = null; save(); }
-}, true));
+$('exRot').value = C.rot * 180 / Math.PI; $('exDirt').value = C.dirt; $('exSh').value = C.sh;
+$('exRot').oninput = e => { C.rot = e.target.value * Math.PI / 180; save(); redraw(); };
+$('exSh').oninput = e => { C.sh = +e.target.value; save(); redraw(); };
+$('exDirt').oninput = e => { C.dirt = +e.target.value; art = null; save(); redraw(); };
+$('exUndo').onclick = () => { const d = undo.pop(); if (d){ mask.getContext('2d').putImageData(d, 0, 0); art = null; saveMask(); redraw(); } };
+$('exFull').onclick = () => { if (!mask) return; fullMask(); undo.length = 0; art = null; saveMask(); redraw(); };
 
 // Pulsación de 10 s sobre «1909 RSO»
 let raf = 0;
