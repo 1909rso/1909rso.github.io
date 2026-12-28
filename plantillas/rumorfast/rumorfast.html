@@ -875,7 +875,7 @@ function load(k, src){
   return new Promise((ok, ko) => {
     const i = new Image(); const blob = src instanceof Blob;
     if (!blob && /^https?:/.test(src)) i.crossOrigin = 'anonymous';
-    i.onload = () => { img[k] = i; if (k === 'escudo'){ art = null; newMask(); } redraw(); ok(); };
+    i.onload = () => { img[k] = i; if (k === 'escudo'){ art = null; C.h = C.w * i.naturalHeight / i.naturalWidth; newMask(); } redraw(); ok(); };
     i.onerror = ko;
     i.src = blob ? URL.createObjectURL(src) : src;
   });
@@ -932,7 +932,7 @@ window.__deco = ctx => {
   const x = layer.getContext('2d'); x.clearRect(0, 0, W, H);
   x.save(); x.translate(C.x, C.y); x.rotate(C.rot); if (C.flip) x.scale(1, -1); x.drawImage(art, -C.w / 2, -C.h / 2, C.w, C.h); x.restore();
   const p = C.sh && personShade();
-  if (p){ x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = C.sh / 100; x.drawImage(p, 45, 35, W, H); x.restore(); }
+  if (p){ x.save(); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = C.sh / 100; x.drawImage(p, 0, 0, W, H); x.restore(); }
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 25; ctx.drawImage(layer, 0, 0); ctx.restore();
 };
 
@@ -975,9 +975,9 @@ function move(p){
   else {
     Object.assign(C, c);
     const l = toL(...p), dx = l[0] - drag.l[0], dy = l[1] - drag.l[1], { hx, hy } = drag.h;
-    let w = c.w, h = c.h;
-    if (hx && hy){ const k = Math.max(.1, ((hx * c.w + dx) * hx * c.w + (hy * c.h + dy) * hy * c.h) / (c.w * c.w + c.h * c.h)); w *= k; h *= k; }
-    else { w = Math.max(100, w + dx * hx); h = Math.max(100, h + dy * hy); }
+    // Siempre proporcional, desde cualquier tirador
+    const k = Math.max(.1, hx && hy ? ((hx * c.w + dx) * hx * c.w + (hy * c.h + dy) * hy * c.h) / (c.w * c.w + c.h * c.h) : hx ? 1 + dx * hx / c.w : 1 + dy * hy / c.h);
+    const w = c.w * k, h = c.h * k;
     [C.x, C.y] = toW(hx * (w - c.w) / 2, hy * (h - c.h) / 2); C.w = w; C.h = h;
   }
 }
