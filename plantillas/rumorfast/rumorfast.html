@@ -854,8 +854,9 @@ cv.addEventListener('pointermove', e => { if (drawing) stroke(e); });
 const $ = id => document.getElementById(id), W = 2000, H = 2500;
 const DEF = { fondo: 'https://raw.githubusercontent.com/1909rso/1909rso.github.io/refs/heads/main/plantillas/rumorfast/fondo.PNG', escudo: 'https://raw.githubusercontent.com/1909rso/1909rso.github.io/refs/heads/main/escudos/color/Real%20Sociedad.png' };
 const img = {}, C = { x: 1070, y: 1040, w: 1800, h: 2016, rot: 0, flip: false, dirt: 55, sh: 60 };
-try { Object.assign(C, JSON.parse(localStorage.getItem('rso_crest2'))); } catch(e){}
-const save = () => { try { localStorage.setItem('rso_crest2', JSON.stringify(C)); } catch(e){} };
+// Nada se guarda: cada recarga empieza de cero (y se borra lo guardado por versiones anteriores)
+try { ['rso_crest', 'rso_crest2', 'rso_mask', 'rso_logo_img', 'rso_logo_pos'].forEach(k => localStorage.removeItem(k)); indexedDB.deleteDatabase('rso_tpl'); } catch(e){}
+const save = () => {};
 const redraw = () => window.__redraw && window.__redraw();
 const mk = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 let mask = null, art = null, mode = null, drag = null;
@@ -863,13 +864,8 @@ const undo = [], layer = mk(W, H), shade = mk(500, 625); let shadeKey = '', shad
 function fullMask(){ const x = mask.getContext('2d'); x.globalCompositeOperation = 'source-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, mask.width, mask.height); }
 function newMask(){
   const i = img.escudo; mask = mk(i.naturalWidth, i.naturalHeight); fullMask(); undo.length = 0;
-  try { const m = JSON.parse(localStorage.getItem('rso_mask')); if (m && m.src === i.src){ const p = new Image(); p.onload = () => { const x = mask.getContext('2d'); x.clearRect(0, 0, mask.width, mask.height); x.drawImage(p, 0, 0); art = null; redraw(); }; p.src = m.png; } } catch(e){}
 }
-const saveMask = () => { try { localStorage.setItem('rso_mask', JSON.stringify({ src: img.escudo.src, png: mask.toDataURL() })); } catch(e){} };
-
-// Guardado de imágenes de la galería (IndexedDB admite archivos grandes)
-const db = new Promise((ok, ko) => { const r = indexedDB.open('rso_tpl', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = ko; });
-const store = async (mode, fn) => { const d = await db; return new Promise((ok, ko) => { const q = fn(d.transaction('k', mode).objectStore('k')); q.onsuccess = () => ok(q.result); q.onerror = ko; }); };
+const saveMask = () => {};
 
 function load(k, src){
   return new Promise((ok, ko) => {
@@ -881,8 +877,7 @@ function load(k, src){
   });
 }
 async function init(k){
-  let v; try { v = await store('readonly', o => o.get(k)); } catch(e){}
-  load(k, v || DEF[k]).catch(() => load(k, DEF[k]).catch(() => console.warn('No se encontró ' + DEF[k])));
+  load(k, DEF[k]).catch(() => console.warn('No se encontró ' + DEF[k]));
 }
 init('fondo'); init('escudo');
 
@@ -1048,11 +1043,10 @@ document.querySelectorAll('#adm [data-k]').forEach(row => {
   const k = row.dataset.k, [file, url] = row.querySelectorAll('input'), [use, reset] = row.querySelectorAll('button');
   const set = async v => {
     try { await load(k, v); } catch(e){ return alert('No se pudo cargar esa imagen (revisa el enlace o sus permisos).'); }
-    try { await store('readwrite', o => o.put(v, k)); } catch(e){ alert('Se aplica ahora, pero no se ha podido guardar.'); }
   };
   file.onchange = () => file.files[0] && set(file.files[0]);
   use.onclick = () => url.value.trim() && set(url.value.trim());
-  reset.onclick = async () => { try { await store('readwrite', o => o.delete(k)); } catch(e){} url.value = ''; init(k); };
+  reset.onclick = async () => { url.value = ''; init(k); };
 });
 })();
 </script>
