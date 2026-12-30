@@ -395,9 +395,9 @@ progress.on{display:block}
   smooth.addEventListener('change',function(){pvReset();try{localStorage.setItem('smoothVal',smooth.checked?1:0)}catch(e){}});
   function updateHint(){
     var b=parseFloat(blur.value);
-    if(mode==='45')modeHint.textContent=fps?'Modo rápido: los fps se aplican al lienzo completo (fondo y primer plano sincronizados). El sonido se conserva.':'Fps originales: el video se procesa en tiempo real (dura lo mismo que el video). Elige unos fps para ir más rápido.';
+    if(mode==='45')modeHint.textContent=fps?'Modo rápido: los fps se aplican al lienzo completo (fondo y primer plano sincronizados). El sonido se conserva.':'Fps originales: se procesa fotograma a fotograma (puede tardar más que el video).';
     else if(fps)modeHint.textContent='Modo rápido: se procesa más deprisa que la duración del video'+(b>0?' (con desenfoque y '+fps+' fps).':' ('+fps+' fps).')+' El sonido se conserva.';
-    else if(b>0)modeHint.textContent='Fps originales: el video se procesa en tiempo real (dura lo mismo que el video). Elige unos fps para ir más rápido.';
+    else if(b>0)modeHint.textContent='Fps originales: se procesa fotograma a fotograma (puede tardar más que el video).';
     else modeHint.textContent='Con desenfoque 0 y fps originales no hay nada que cambiar.';
   }
   try{
@@ -517,15 +517,35 @@ progress.on{display:block}
   }
 
   /* ---------- Modo rápido: WebCodecs, sin esperar a la duración real ---------- */
+  async function srcFps(){
+    if(fps)return fps;
+    if(!vid.requestVideoFrameCallback)return 30;
+    var t=[];vid.muted=true;vid.currentTime=0;
+    await new Promise(function(res){
+      var done=false,to=setTimeout(end,2500);
+      function end(){if(done)return;done=true;clearTimeout(to);vid.pause();vid.muted=false;res()}
+      function cb(now,m){if(done)return;t.push(m.mediaTime);if(t.length<40)vid.requestVideoFrameCallback(cb);else end()}
+      vid.requestVideoFrameCallback(cb);
+      var p=vid.play();if(p&&p.catch)p.catch(end);
+    });
+    var d=[];for(var i=1;i<t.length;i++)if(t[i]>t[i-1])d.push(t[i]-t[i-1]);
+    if(d.length<5)return 30;
+    d.sort(function(a,b){return a-b});
+    var r=1/d[Math.floor(d.length/4)];
+    return [24,25,30,50,60].reduce(function(a,b){return Math.abs(b-r)<Math.abs(a-r)?b:a});
+  }
   function seekTo(t){
     return new Promise(function(res){
-      var done=false,to;
-      function fin(){if(done)return;done=true;vid.removeEventListener('seeked',fin);clearTimeout(to);
-        var raced=false,g=function(){if(raced)return;raced=true;res()};
-        requestAnimationFrame(g);setTimeout(g,60)}
-      to=setTimeout(fin,5000);
-      vid.addEventListener('seeked',fin);
-      if(Math.abs(vid.currentTime-t)<0.0005){setTimeout(fin,20);return}
+      if(Math.abs(vid.currentTime-t)<0.0005&&!vid.seeking){setTimeout(res,40);return}
+      var done=false,to,rv=!!vid.requestVideoFrameCallback;
+      function fin(){if(done)return;done=true;clearTimeout(to);vid.removeEventListener('seeked',onS);res()}
+      function onS(){
+        if(rv)setTimeout(fin,250);
+        else requestAnimationFrame(function(){requestAnimationFrame(fin)});
+      }
+      to=setTimeout(fin,8000);
+      vid.addEventListener('seeked',onS);
+      if(rv)vid.requestVideoFrameCallback(fin);
       vid.currentTime=t;
     });
   }
@@ -537,7 +557,7 @@ progress.on{display:block}
     }).then(function(b){try{ac.close()}catch(e){}return b},function(e){try{ac.close()}catch(x){}throw e});
   }
   // elige el nivel H.264 más bajo que admita el tamaño y los fps
-  async function pickCodec(w,h,bitrate){
+  async function pickCodec(w,h,bitrate,fps){
     var lv=[['avc1.64002A',8704,522240],['avc1.640032',22080,589824],['avc1.640033',36864,983040],['avc1.640034',36864,2073600],['avc1.64003C',139264,4177920]];
     var mbs=Math.ceil(w/16)*Math.ceil(h/16);
     for(var i=0;i<lv.length;i++){
@@ -553,6 +573,7 @@ progress.on{display:block}
       var dur=vid.duration;
       if(!isFinite(dur)||dur<=0)throw new Error('duración desconocida');
       if(dur>600||curFile.size>400e6)throw new Error('video demasiado grande para el modo rápido');
+      var fps=await srcFps();
       var is45=mode==='45',vw=vid.videoWidth,vh=vid.videoHeight;
       var cands;
       if(is45)cands=[[3240,4050],[2160,2700],[1080,1350]]; // si el navegador no admite el tamaño completo, baja al siguiente
@@ -561,8 +582,8 @@ progress.on{display:block}
       var W=0,H=0,vbit=0,codec=null;
       for(var ci0=0;ci0<cands.length&&!codec;ci0++){
         var cw=cands[ci0][0],chh=cands[ci0][1];
-        var vb=Math.round(Math.min(is45?25e6:16e6,Math.max(2.5e6,cw*chh*Math.min(fps,30)*0.3)));
-        var cd=await pickCodec(cw,chh,vb);
+        var vb=Math.round(Math.min(is45?40e6:24e6,Math.max(2.5e6,cw*chh*Math.min(fps,30)*0.3)));
+        var cd=await pickCodec(cw,chh,vb,fps);
         if(cd){W=cw;H=chh;vbit=vb;codec=cd}
       }
       if(!codec)throw new Error('sin codificador H.264 para este tamaño');
@@ -589,7 +610,7 @@ progress.on{display:block}
         output:function(ch,meta){var d=new Uint8Array(ch.byteLength);ch.copyTo(d);vSamples.push({d:d,k:ch.type==='key'});
           if(!vDesc&&meta&&meta.decoderConfig&&meta.decoderConfig.description){var ds=meta.decoderConfig.description;vDesc=new Uint8Array(ds.buffer?ds.buffer.slice(ds.byteOffset,ds.byteOffset+ds.byteLength):ds)}},
         error:function(e){verr=e}});
-      venc.configure({codec:codec,width:W,height:H,bitrate:vbit,framerate:fps,latencyMode:'realtime',hardwareAcceleration:'no-preference'});
+      venc.configure({codec:codec,width:W,height:H,bitrate:vbit,framerate:fps,latencyMode:'quality',hardwareAcceleration:'no-preference'});
       var c=document.createElement('canvas');c.width=W;c.height=H;
       var x=c.getContext('2d',{alpha:false});
       var render=makeRenderer(x,W,H);
@@ -612,7 +633,7 @@ progress.on{display:block}
           aX.globalAlpha=1;
           render(acc,AW,AH);
         }else{
-          await seekTo(Math.min(maxT,f/fps));
+          await seekTo(Math.min(maxT,(f+0.5)/fps));
           render(vid,vw,vh);
         }
         var vf=new VideoFrame(c,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});
@@ -622,6 +643,7 @@ progress.on{display:block}
       }
       await venc.flush();venc.close();
       if(verr)throw verr;
+      if(vSamples.length!==N)throw new Error('faltan fotogramas');
       if(!vDesc)throw new Error('el codificador no entregó configuración');
       if(aenc){
         setProg(94,'Procesando audio…');
@@ -762,7 +784,7 @@ progress.on{display:block}
     link.classList.remove('on');shareBtn.style.display='none';lastFile=null;
     prog.classList.add('on');prog.value=0;
     vid.pause();
-    if(fps&&!forceRT){
+    if(!forceRT){
       exportFast().then(finish,function(e){
         busy=false;save.disabled=false;file.disabled=false;prog.classList.remove('on');
         forceRT=true;try{vid.currentTime=0}catch(x){}
