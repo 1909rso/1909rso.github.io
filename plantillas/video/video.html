@@ -603,7 +603,8 @@ progress.on{display:block}
       // audio
       setProg(0,'Preparando audio…');
       var aud=null;
-      try{aud=await decodeAudio(await curFile.arrayBuffer())}catch(e){aud=null}
+      var audErr='';
+      try{aud=await decodeAudio(await curFile.arrayBuffer())}catch(e){aud=null;audErr=(e&&(e.name||e.message))||'error'}
       var ach=0,asr=0,aenc=null,aSamples=[],asc=null,aerr=null;
       if(aud&&aud.length>0){
         ach=Math.min(2,aud.numberOfChannels);asr=aud.sampleRate;
@@ -669,15 +670,17 @@ progress.on{display:block}
         }
         await aenc.flush();aenc.close();
         if(aerr)throw aerr;
-        if(!asc){ // ASC manual: AAC-LC
-          var rates=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000],fi=Math.max(0,rates.indexOf(asr));
+        if(!aSamples.length)throw new Error('el codificador de audio no entregó sonido');
+        { // ASC manual: AAC-LC
+          var rates=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000],fi=rates.indexOf(asr);
+          if(fi<0)throw new Error('frecuencia de audio no admitida: '+asr);
           asc=Uint8Array.of((2<<3)|(fi>>1),((fi&1)<<7)|(ach<<3));
         }
       }
       setProg(98,'Guardando…');
       var blob=mp4Mux({W:W,H:H,fps:fps,vDesc:vDesc,vSamples:vSamples,
         audio:aenc&&aSamples.length?{sr:asr,ch:ach,asc:asc,samples:aSamples}:null});
-      return {blob:blob,ext:'mp4',mime:'video/mp4',noAudio:false,W:W,H:H,secs:(Date.now()-t0)/1000};
+      return {blob:blob,ext:'mp4',mime:'video/mp4',noAudio:!aud,audErr:audErr,W:W,H:H,secs:(Date.now()-t0)/1000};
     })();
   }
 
@@ -776,7 +779,7 @@ progress.on{display:block}
     if(canShare)shareBtn.style.display='block';
     msg.textContent=(canShare
       ?'Listo. Pulsa «Guardar en Fotos / Compartir» y elige «Guardar video».'
-      :'Listo. Pulsa «Descargar archivo» si no empezó sola.')+(res.noAudio?' (Sin audio en este modo.)':'')
+      :'Listo. Pulsa «Descargar archivo» si no empezó sola.')+(res.noAudio?' ⚠️ SIN AUDIO: no se pudo leer el sonido del original ('+res.audErr+').':'')
       +(mode==='45'?' Tamaño: '+res.W+' × '+res.H+'.':'');
     try{vid.currentTime=0}catch(e){}
     draw();updateUI();
