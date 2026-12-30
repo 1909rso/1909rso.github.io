@@ -81,7 +81,7 @@ progress.on{display:block}
 </section>
 
 <section class="card" id="card45" hidden>
-  <h2>Lienzo 4:5 (3240 × 4050)</h2>
+  <h2>Lienzo 4:5 (2000 × 2500)</h2>
   <div class="seg" id="selSeg"><button type="button" data-l="fg" class="on">Primer plano</button><button type="button" data-l="bg">Fondo</button></div>
   <p class="hint">Arrastra sobre la vista previa para mover y pellizca (o rueda del ratón) para cambiar el tamaño de la capa elegida.</p>
   <div class="sl"><div class="row"><label for="lsize">Tamaño</label><span class="val" id="lsizeV">100%</span></div><input type="range" id="lsize" min="0.2" max="4" step="0.01" value="1"></div>
@@ -276,7 +276,7 @@ progress.on{display:block}
     var bs=$('modeSeg').children;for(var i=0;i<bs.length;i++)bs[i].classList.toggle('on',bs[i].getAttribute('data-m')===m);
     $('card45').hidden=m!=='45';$('cardBlur').hidden=m==='45';
     $('modeInfo').textContent=m==='45'
-      ?'4:5: tu video va centrado sobre el mismo video desenfocado y oscurecido, en un lienzo de 3240 × 4050.'
+      ?'4:5: tu video va centrado sobre el mismo video desenfocado y oscurecido, y se exporta a 2000 × 2500.'
       :'Normal: desenfoca todo el video y/o cambia los fps.';
     try{localStorage.setItem('modeVal',m)}catch(e){}
     sizeCanvas();updateHint();syncLayer();
@@ -477,13 +477,14 @@ progress.on{display:block}
     function mdhd(ts,dur){return bx('mdhd',VF,n32(0),n32(0),n32(ts),n32(dur),n16(0x55c4),n16(0))}
     function hdlr(t,nm){return bx('hdlr',VF,z(4),enc(t),z(12),enc(nm+'\0'))}
     var dinf=bx('dinf',bx('dref',VF,n32(1),bx('url ',Uint8Array.of(0,0,0,1))));
-    function stbl(stsd,deltas,keys,sizes,offset){
+    function stbl(stsd,deltas,keys,sizes,chunks,ctts){
       return bx('stbl',stsd,
         bx('stts',VF,n32(deltas.length),list32([].concat.apply([],deltas))),
+        ctts?bx('ctts',Uint8Array.of(1,0,0,0),n32(sizes.length),list32(ctts)):new Uint8Array(0),
         keys?bx('stss',VF,n32(keys.length),list32(keys)):new Uint8Array(0),
-        bx('stsc',VF,n32(1),n32(1),n32(sizes.length),n32(1)),
+        bx('stsc',VF,n32(chunks.length),list32([].concat.apply([],chunks.map(function(c,i){return [i+1,c.n,1]})))),
         bx('stsz',VF,n32(0),n32(sizes.length),list32(sizes)),
-        bx('stco',VF,n32(1),n32(offset)));
+        bx('stco',VF,n32(chunks.length),list32(chunks.map(function(c){return c.off}))));
     }
     var vs=o.vSamples,N=vs.length,vSizes=[],vKeys=[],i,vTotal=0;
     for(i=0;i<N;i++){vSizes.push(vs[i].d.length);vTotal+=vs[i].d.length;if(vs[i].k)vKeys.push(i+1)}
@@ -492,15 +493,28 @@ progress.on{display:block}
     var au=o.audio,aSizes=[],aTotal=0,aMs=0;
     if(au){for(i=0;i<au.samples.length;i++){aSizes.push(au.samples[i].length);aTotal+=au.samples[i].length}aMs=Math.round(au.samples.length*1024/au.sr*1000)}
     var avc1=bx('avc1',z(6),n16(1),z(16),n16(o.W),n16(o.H),n32(0x480000),n32(0x480000),z(4),n16(1),z(32),n16(0x18),n16(0xffff),bx('avcC',o.vDesc));
-    function moov(vOff,aOff){
-      var vStbl=stbl(bx('stsd',VF,n32(1),avc1),[[N,1000]],vKeys,vSizes,vOff);
+    var order=[],vCh=[],aCh=[],vi=0,ai=0,rel=0,sec=0;
+    while(vi<N||(au&&ai<au.samples.length)){
+      sec++;
+      var nv=0,na=0,vo=rel;
+      while(vi<N&&vi<sec*o.fps){order.push(vs[vi].d);rel+=vs[vi].d.length;vi++;nv++}
+      if(nv)vCh.push({n:nv,off:vo});
+      var ao=rel;
+      while(au&&ai<au.samples.length&&ai*1024<sec*au.sr){order.push(au.samples[ai]);rel+=au.samples[ai].length;ai++;na++}
+      if(na)aCh.push({n:na,off:ao});
+    }
+    var cto=vs.map(function(x,i){return (Math.round(x.t*o.fps/1e6)-i)*1000});
+    var reord=cto.some(function(v){return v!==0});
+    function at(l,base){return l.map(function(c){return {n:c.n,off:c.off+base}})}
+    function moov(base){
+      var vStbl=stbl(bx('stsd',VF,n32(1),avc1),[[N,1000]],vKeys,vSizes,at(vCh,base),reord?cto:null);
       var trakV=bx('trak',tkhd(1,vMs,o.W,o.H,0),bx('mdia',mdhd(vTs,vDur),hdlr('vide','VideoHandler'),
         bx('minf',bx('vmhd',Uint8Array.of(0,0,0,1),z(8)),dinf,vStbl)));
       var trakA=new Uint8Array(0);
       if(au){
         var esds=bx('esds',VF,dsc(3,cat([n16(2),Uint8Array.of(0),dsc(4,cat([Uint8Array.of(0x40,0x15,0,0,0),n32(0),n32(0),dsc(5,au.asc)])),dsc(6,Uint8Array.of(2))])));
         var mp4a=bx('mp4a',z(6),n16(1),z(8),n16(au.ch),n16(16),n16(0),n16(0),n32(au.sr*65536),esds);
-        var aStbl=stbl(bx('stsd',VF,n32(1),mp4a),[[au.samples.length,1024]],null,aSizes,aOff);
+        var aStbl=stbl(bx('stsd',VF,n32(1),mp4a),[[au.samples.length,1024]],null,aSizes,at(aCh,base));
         trakA=bx('trak',tkhd(2,aMs,0,0,0x100),bx('mdia',mdhd(au.sr,au.samples.length*1024),hdlr('soun','SoundHandler'),
           bx('minf',bx('smhd',VF,z(4)),dinf,aStbl)));
       }
@@ -508,11 +522,8 @@ progress.on{display:block}
       return bx('moov',mvhd,trakV,trakA);
     }
     var ftyp=bx('ftyp',enc('isom'),n32(512),enc('isom'),enc('iso2'),enc('avc1'),enc('mp41'));
-    var m0=moov(0,0),base=ftyp.length+m0.length+8;
-    var mv=moov(base,base+vTotal);
-    var parts=[ftyp,mv,n32(vTotal+aTotal+8),enc('mdat')];
-    for(i=0;i<N;i++)parts.push(vs[i].d);
-    if(au)for(i=0;i<au.samples.length;i++)parts.push(au.samples[i]);
+    var base=ftyp.length+moov(0).length+8;
+    var parts=[ftyp,moov(base),n32(rel+8),enc('mdat')].concat(order);
     return new Blob(parts,{type:'video/mp4'});
   }
 
@@ -574,15 +585,16 @@ progress.on{display:block}
       if(!isFinite(dur)||dur<=0)throw new Error('duración desconocida');
       if(dur>600||curFile.size>400e6)throw new Error('video demasiado grande para el modo rápido');
       var fps=await srcFps();
+      if(mode==='45'&&fps>30)fps=30;
       var is45=mode==='45',vw=vid.videoWidth,vh=vid.videoHeight;
       var cands;
-      if(is45)cands=[[3240,4050],[2160,2700],[1080,1350]]; // si el navegador no admite el tamaño completo, baja al siguiente
+      if(is45)cands=[[2000,2500]]; // si el navegador no admite el tamaño completo, baja al siguiente
       else{var sc=Math.min(1,1920/Math.max(vw,vh));cands=[[Math.round(vw*sc)&~1,Math.round(vh*sc)&~1]]}
       var N=Math.max(1,Math.round(dur*fps));
       var W=0,H=0,vbit=0,codec=null;
       for(var ci0=0;ci0<cands.length&&!codec;ci0++){
         var cw=cands[ci0][0],chh=cands[ci0][1];
-        var vb=Math.round(Math.min(is45?40e6:24e6,Math.max(2.5e6,cw*chh*Math.min(fps,30)*0.3)));
+        var vb=Math.round(Math.min(is45?30e6:24e6,Math.max(2.5e6,cw*chh*Math.min(fps,30)*0.3)));
         var cd=await pickCodec(cw,chh,vb,fps);
         if(cd){W=cw;H=chh;vbit=vb;codec=cd}
       }
@@ -607,7 +619,7 @@ progress.on{display:block}
       // vídeo
       var vSamples=[],vDesc=null,verr=null;
       var venc=new VideoEncoder({
-        output:function(ch,meta){var d=new Uint8Array(ch.byteLength);ch.copyTo(d);vSamples.push({d:d,k:ch.type==='key'});
+        output:function(ch,meta){var d=new Uint8Array(ch.byteLength);ch.copyTo(d);vSamples.push({d:d,k:ch.type==='key',t:ch.timestamp});
           if(!vDesc&&meta&&meta.decoderConfig&&meta.decoderConfig.description){var ds=meta.decoderConfig.description;vDesc=new Uint8Array(ds.buffer?ds.buffer.slice(ds.byteOffset,ds.byteOffset+ds.byteLength):ds)}},
         error:function(e){verr=e}});
       venc.configure({codec:codec,width:W,height:H,bitrate:vbit,framerate:fps,latencyMode:'quality',hardwareAcceleration:'no-preference'});
@@ -765,7 +777,7 @@ progress.on{display:block}
     msg.textContent=(canShare
       ?'Listo. Pulsa «Guardar en Fotos / Compartir» y elige «Guardar video».'
       :'Listo. Pulsa «Descargar archivo» si no empezó sola.')+(res.noAudio?' (Sin audio en este modo.)':'')
-      +(mode==='45'?' Tamaño: '+res.W+' × '+res.H+(res.W<3240?' (tu navegador no admite 3240 × 4050, se redujo con la misma proporción 4:5).':'.'):'');
+      +(mode==='45'?' Tamaño: '+res.W+' × '+res.H+'.':'');
     try{vid.currentTime=0}catch(e){}
     draw();updateUI();
     if(!isIOS&&!canShare)link.click();
@@ -784,16 +796,10 @@ progress.on{display:block}
     link.classList.remove('on');shareBtn.style.display='none';lastFile=null;
     prog.classList.add('on');prog.value=0;
     vid.pause();
-    if(!forceRT){
-      exportFast().then(finish,function(e){
-        busy=false;save.disabled=false;file.disabled=false;prog.classList.remove('on');
-        forceRT=true;try{vid.currentTime=0}catch(x){}
-        msg.textContent='El modo rápido no está disponible aquí ('+((e&&e.message)||'error')+'). Pulsa Descargar otra vez: se usará el modo tiempo real, que mantiene el sonido.';
-      });
-    }else{
-      // el audio se prepara dentro del toque del usuario (requisito de iPhone)
-      exportRealtime().then(finish,fail);
-    }
+    exportFast().then(finish,function(e){
+      fail(e);
+      msg.textContent='No se pudo exportar: '+((e&&e.message)||'error')+'.';
+    });
   });
 
   shareBtn.addEventListener('click',function(){
