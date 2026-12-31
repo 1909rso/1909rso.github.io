@@ -491,7 +491,7 @@ progress.on{display:block}
     if(!vKeys.length)vKeys.push(1);
     var vTs=o.fps*1000,vDur=N*1000,vMs=Math.round(N/o.fps*1000);
     var au=o.audio,aSizes=[],aTotal=0,aMs=0;
-    if(au){for(i=0;i<au.samples.length;i++){aSizes.push(au.samples[i].length);aTotal+=au.samples[i].length}aMs=Math.round(au.samples.length*1024/au.sr*1000)}
+    if(au){for(i=0;i<au.samples.length;i++){aSizes.push(au.samples[i].length);aTotal+=au.samples[i].length}aMs=Math.round((au.samples.length*(au.delta||1024)-(au.skip||0))/au.sr*1000)}
     var avc1=bx('avc1',z(6),n16(1),z(16),n16(o.W),n16(o.H),n32(0x480000),n32(0x480000),z(4),n16(1),z(32),n16(0x18),n16(0xffff),bx('avcC',o.vDesc));
     var order=[],vCh=[],aCh=[],vi=0,ai=0,rel=0,sec=0;
     while(vi<N||(au&&ai<au.samples.length)){
@@ -500,7 +500,7 @@ progress.on{display:block}
       while(vi<N&&vi<sec*o.fps){order.push(vs[vi].d);rel+=vs[vi].d.length;vi++;nv++}
       if(nv)vCh.push({n:nv,off:vo});
       var ao=rel;
-      while(au&&ai<au.samples.length&&ai*1024<sec*au.sr){order.push(au.samples[ai]);rel+=au.samples[ai].length;ai++;na++}
+      while(au&&ai<au.samples.length&&ai*(au.delta||1024)<sec*au.sr){order.push(au.samples[ai]);rel+=au.samples[ai].length;ai++;na++}
       if(na)aCh.push({n:na,off:ao});
     }
     var cto=vs.map(function(x,i){return (Math.round(x.t*o.fps/1e6)-i)*1000});
@@ -514,8 +514,8 @@ progress.on{display:block}
       if(au){
         var esds=bx('esds',VF,dsc(3,cat([n16(2),Uint8Array.of(0),dsc(4,cat([Uint8Array.of(0x40,0x15,0,0,0),n32(0),n32(0),dsc(5,au.asc)])),dsc(6,Uint8Array.of(2))])));
         var mp4a=bx('mp4a',z(6),n16(1),z(8),n16(au.ch),n16(16),n16(0),n16(0),n32(au.sr*65536),esds);
-        var aStbl=stbl(bx('stsd',VF,n32(1),mp4a),[[au.samples.length,1024]],null,aSizes,at(aCh,base));
-        trakA=bx('trak',tkhd(2,aMs,0,0,0x100),bx('mdia',mdhd(au.sr,au.samples.length*1024),hdlr('soun','SoundHandler'),
+        var aStbl=stbl(bx('stsd',VF,n32(1),mp4a),[[au.samples.length,au.delta||1024]],null,aSizes,at(aCh,base));
+        trakA=bx('trak',tkhd(2,aMs,0,0,0x100),bx('edts',bx('elst',VF,n32(1),n32(aMs),n32(au.skip||0),n32(0x10000))),bx('mdia',mdhd(au.sr,au.samples.length*(au.delta||1024)),hdlr('soun','SoundHandler'),
           bx('minf',bx('smhd',VF,z(4)),dinf,aStbl)));
       }
       var mvhd=bx('mvhd',VF,n32(0),n32(0),n32(1000),n32(Math.max(vMs,aMs)),n32(0x10000),n16(0x100),z(10),MAT,z(24),n32(au?3:2));
@@ -578,6 +578,49 @@ progress.on{display:block}
     try{var sp2=await VideoEncoder.isConfigSupported({codec:'avc1.4D002A',width:w,height:h,bitrate:bitrate,framerate:fps});if(sp2&&sp2.supported&&mbs<=8704)return 'avc1.4D002A'}catch(e){}
     return null;
   }
+  async function copyAAC(file,dur){
+  var buf=await file.arrayBuffer(),u=new Uint8Array(buf),v=new DataView(buf);
+  function type(p){return String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3])}
+  function boxes(a,b){var r=[];while(a+8<=b){var n=v.getUint32(a),h=8;if(n===1){n=Number(v.getBigUint64(a+8));h=16}else if(!n)n=b-a;if(n<h)break;r.push({t:type(a+4),s:a+h,e:Math.min(b,a+n)});a+=n}return r}
+  function get(box,path){path.split('/').forEach(function(t){if(box)box=boxes(box.s,box.e).find(function(x){return x.t===t})});return box}
+  var moov=boxes(0,u.length).find(function(x){return x.t==='moov'});
+  if(!moov)return null;
+  var traks=boxes(moov.s,moov.e).filter(function(x){return x.t==='trak'});
+  for(var i=0;i<traks.length;i++){
+    var tr=traks[i],hd=get(tr,'mdia/hdlr');
+    if(!hd||type(hd.s+8)!=='soun')continue;
+    var st=get(tr,'mdia/minf/stbl'),sd=get(st,'stsd');
+    if(!sd||type(sd.s+12)!=='mp4a')continue;
+    // ASC dentro de esds (vale para MP4 y MOV)
+    var asc=null,p=sd.s;
+    while(p<sd.e-4&&type(p)!=='esds')p++;
+    p+=8;
+    while(p<sd.e){
+      var tag=u[p++],len=0,c;do{c=u[p++];len=len*128+(c&127)}while(c&128);
+      if(tag===3){var fl=u[p+2];p+=3;if(fl&128)p+=2;if(fl&64)p+=u[p]+1;if(fl&32)p+=2}
+      else if(tag===4)p+=13;
+      else{if(tag===5)asc=u.slice(p,p+len);break}
+    }
+    var sz=get(st,'stsz'),co=get(st,'stco'),big=false;
+    if(!co){co=get(st,'co64');big=true}
+    var sc=get(st,'stsc'),tt=get(st,'stts'),md=get(tr,'mdia/mdhd');
+    if(!asc||!sz||!co||!sc||!tt||!md)return null;
+    var sr=v.getUint32(md.s+(u[md.s]===1?20:12)),delta=v.getUint32(tt.s+12);
+    var skip=0,el=get(tr,'edts/elst');
+    if(el){var v1=u[el.s]===1,ne=v.getUint32(el.s+4);
+      for(var k=0;k<ne;k++){var q=el.s+8+k*(v1?20:12),mt=v1?Number(v.getBigInt64(q+8)):v.getInt32(q+4);if(mt>=0){skip=mt;break}}}
+    var fixed=v.getUint32(sz.s+4),count=v.getUint32(sz.s+8),nco=v.getUint32(co.s+4),nsc=v.getUint32(sc.s+4);
+    var max=Math.ceil((dur*sr+skip)/delta),samples=[],s=0,e=0;
+    for(var ch=0;ch<nco&&s<count&&s<max;ch++){
+      while(e+1<nsc&&v.getUint32(sc.s+8+(e+1)*12)<=ch+1)e++;
+      var per=v.getUint32(sc.s+12+e*12),off=big?Number(v.getBigUint64(co.s+8+ch*8)):v.getUint32(co.s+8+ch*4);
+      for(var j=0;j<per&&s<count&&s<max;j++,s++){var n=fixed||v.getUint32(sz.s+12+s*4);samples.push(u.slice(off,off+n));off+=n}
+    }
+    if(!samples.length)return null;
+    return {sr:sr,ch:(asc[1]>>3)&15||2,asc:asc,samples:samples,delta:delta,skip:skip};
+  }
+  return null;
+}
   function exportFast(){
     return (async function(){
       if(!window.VideoEncoder||!window.VideoFrame)throw new Error('sin WebCodecs');
@@ -604,7 +647,8 @@ progress.on{display:block}
       setProg(0,'Preparando audio…');
       var aud=null;
       var audErr='';
-      try{aud=await decodeAudio(await curFile.arrayBuffer())}catch(e){aud=null;audErr=(e&&(e.name||e.message))||'error'}
+      var copia=null;try{copia=await copyAAC(curFile,dur)}catch(e){}
+      if(!copia)try{aud=await decodeAudio(await curFile.arrayBuffer())}catch(e){aud=null;audErr=(e&&(e.name||e.message))||'error'}
       var ach=0,asr=0,aenc=null,aSamples=[],asc=null,aerr=null;
       if(aud&&aud.length>0){
         ach=Math.min(2,aud.numberOfChannels);asr=aud.sampleRate;
@@ -679,8 +723,8 @@ progress.on{display:block}
       }
       setProg(98,'Guardando…');
       var blob=mp4Mux({W:W,H:H,fps:fps,vDesc:vDesc,vSamples:vSamples,
-        audio:aenc&&aSamples.length?{sr:asr,ch:ach,asc:asc,samples:aSamples}:null});
-      return {blob:blob,ext:'mp4',mime:'video/mp4',noAudio:!aud,audErr:audErr,W:W,H:H,secs:(Date.now()-t0)/1000};
+        audio:copia||(aenc&&aSamples.length?{sr:asr,ch:ach,asc:asc,samples:aSamples}:null)});
+      return {blob:blob,ext:'mp4',mime:'video/mp4',noAudio:!aud&&!copia,audErr:audErr,W:W,H:H,secs:(Date.now()-t0)/1000};
     })();
   }
 
